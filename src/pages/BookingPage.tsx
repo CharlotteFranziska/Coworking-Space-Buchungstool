@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { BookingForm } from '../components/BookingForm'
+import { useApi } from '../context/ApiContext'
+import { formatEquipment, formatRange } from '../lib/format'
+import { periodFromQuery } from '../lib/period'
+import { getRecaptchaToken } from '../lib/recaptcha'
+import type { Booking, Equipment, Space } from '../types'
+
+export function BookingPage({ today }: { today: string }) {
+  const { spaceId = '' } = useParams()
+  const [params] = useSearchParams()
+  const api = useApi()
+  const [space, setSpace] = useState<Space | null | undefined>(undefined)
+  const [equipment, setEquipment] = useState<Equipment[]>([])
+  const [confirmed, setConfirmed] = useState<Booking | null>(null)
+
+  useEffect(() => {
+    api.getSpace(spaceId).then(setSpace, () => setSpace(null))
+    api.listEquipment().then(setEquipment, () => setEquipment([]))
+  }, [api, spaceId])
+
+  if (space === undefined) return <p>Lädt …</p>
+  if (space === null) return <p role="alert">Dieser Arbeitsplatz existiert nicht.</p>
+
+  if (confirmed) {
+    return (
+      <section className="confirmation" aria-labelledby="confirm-title">
+        <h1 id="confirm-title">Buchung bestätigt</h1>
+        <p>
+          <strong>{space.name}</strong> ist für dich reserviert: {formatRange(confirmed.startDate, confirmed.endDate)}.
+        </p>
+        {confirmed.equipment.length > 0 && <p>Equipment: {formatEquipment(confirmed.equipment)}</p>}
+        <p className="muted">Eine Bestätigung erhältst du zusätzlich per E-Mail.</p>
+        <p>
+          <Link to="/meine-buchungen">Zu meinen Buchungen</Link> · <Link to="/">Weitere Plätze ansehen</Link>
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <section>
+      <h1>{space.name} buchen</h1>
+      {space.description && <p className="muted">{space.description}</p>}
+      <BookingForm
+        space={space}
+        equipment={equipment}
+        today={today}
+        initialPeriod={periodFromQuery(params, today)}
+        getEquipmentAvailability={api.getEquipmentAvailability}
+        onSubmit={async (input) => {
+          const recaptchaToken = await getRecaptchaToken('booking')
+          setConfirmed(await api.createBooking({ ...input, recaptchaToken }))
+        }}
+      />
+    </section>
+  )
+}

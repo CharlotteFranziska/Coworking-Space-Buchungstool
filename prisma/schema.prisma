@@ -1,0 +1,123 @@
+// Datenbankschema für das Coworking-Space-Buchungstool (Supabase / PostgreSQL).
+// Die Datenbank wird über supabase/schema.sql im Supabase SQL Editor angelegt.
+// Dieses Schema bildet dieselben Tabellen ab (für Typen, Prisma Studio und spätere Migrationen).
+// Supabase-spezifische Teile (RLS, Exclusion Constraint, Trigger, Funktionen) stehen nur im SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum SpaceType {
+  DESK
+  MEETING_ROOM
+  PRIVATE_OFFICE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+/// Ein Profil pro Supabase-Auth-Nutzer (id = auth.users.id).
+model Profile {
+  id        String    @id @db.Uuid
+  email     String    @unique
+  fullName  String?   @map("full_name")
+  company   String?
+  phone     String?
+  role      Role      @default(USER)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  bookings  Booking[]
+
+  @@map("profiles")
+}
+
+/// Buchbarer Arbeitsplatz oder Raum.
+model Space {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String              @unique
+  type               SpaceType
+  description        String?
+  location           String?
+  capacity           Int                 @default(1)
+  isActive           Boolean             @default(true) @map("is_active")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  bookings           Booking[]
+  availabilityBlocks AvailabilityBlock[]
+
+  @@map("spaces")
+}
+
+/// Ausleihbares Equipment mit verfügbarer Stückzahl.
+model Equipment {
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String             @unique
+  description   String?
+  totalQuantity Int                @default(1) @map("total_quantity")
+  isActive      Boolean            @default(true) @map("is_active")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  bookings      BookingEquipment[]
+
+  @@map("equipment")
+}
+
+/// Buchung über einen Datumsbereich (start_date bis end_date, beide inklusive).
+model Booking {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String             @map("user_id") @db.Uuid
+  spaceId     String             @map("space_id") @db.Uuid
+  startDate   DateTime           @map("start_date") @db.Date
+  endDate     DateTime           @map("end_date") @db.Date
+  status      BookingStatus      @default(CONFIRMED)
+  notes       String?
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  cancelledAt DateTime?          @map("cancelled_at") @db.Timestamptz(6)
+  equipment   BookingEquipment[]
+
+  user  Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  space Space   @relation(fields: [spaceId], references: [id], onDelete: Restrict)
+
+  @@index([spaceId, startDate, endDate])
+  @@index([userId])
+  @@map("bookings")
+}
+
+/// Zuordnung Buchung ↔ Equipment mit Menge.
+model BookingEquipment {
+  bookingId   String @map("booking_id") @db.Uuid
+  equipmentId String @map("equipment_id") @db.Uuid
+  quantity    Int    @default(1)
+
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@id([bookingId, equipmentId])
+  @@index([equipmentId])
+  @@map("booking_equipment")
+}
+
+/// Vom Admin gepflegte Sperrzeiten (Wartung, Events, Feiertage …).
+model AvailabilityBlock {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  spaceId   String   @map("space_id") @db.Uuid
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+
+  @@index([spaceId, startDate, endDate])
+  @@map("availability_blocks")
+}

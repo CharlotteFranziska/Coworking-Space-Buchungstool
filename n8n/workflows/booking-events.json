@@ -1,0 +1,260 @@
+{
+  "name": "Coworking – Buchungs-Mails",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "coworking-booking-events",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "name": "Webhook (Supabase)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "coworking-booking-events"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "Neue Buchung?",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "booking.created",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Neue Buchung?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "Storniert?",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "booking.cancelled",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Storniert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "Erinnerung?",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "booking.reminder",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Erinnerung?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
+        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "subject": "=Buchungsbestätigung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
+        "emailFormat": "text",
+        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung ist bestätigt.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis bald im Coworking Space!",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Bestätigung an Kunden",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
+        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.admin_email }}",
+        "subject": "=Neue Buchung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
+        "emailFormat": "text",
+        "text": "=Neue Buchung von {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }} ({{ $('Webhook (Supabase)').item.json.body.user.email }})\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\nNotiz: {{ $('Webhook (Supabase)').item.json.body.booking.notes || '–' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Info an Admin",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
+        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "subject": "=Stornierung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
+        "emailFormat": "text",
+        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung wurde storniert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Stornierung an Kunden",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        760,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
+        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "subject": "=Erinnerung: Morgen im Coworking Space",
+        "emailFormat": "text",
+        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\nkurze Erinnerung: Ab morgen ist dein Platz reserviert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis morgen!",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Erinnerung an Kunden",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook (Supabase)": {
+      "main": [
+        [
+          {
+            "node": "Neue Buchung?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Neue Buchung?": {
+      "main": [
+        [
+          {
+            "node": "Bestätigung an Kunden",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Info an Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Storniert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storniert?": {
+      "main": [
+        [
+          {
+            "node": "Stornierung an Kunden",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erinnerung?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Erinnerung?": {
+      "main": [
+        [
+          {
+            "node": "Erinnerung an Kunden",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

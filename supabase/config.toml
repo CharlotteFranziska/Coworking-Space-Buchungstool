@@ -1,0 +1,8 @@
+# Minimale Supabase-CLI-Konfiguration. `npx supabase init` ergänzt bei Bedarf weitere Optionen.
+project_id = "coworking-buchungstool"
+
+[functions.create-booking]
+verify_jwt = true
+
+[functions.cancel-booking]
+verify_jwt = true
