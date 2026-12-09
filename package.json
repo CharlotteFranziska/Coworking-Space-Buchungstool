@@ -17,7 +17,7 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:generate": "prisma generate",
     "functions:serve": "supabase functions serve",
-    "functions:deploy": "supabase functions deploy create-booking && supabase functions deploy cancel-booking"
+    "functions:deploy": "supabase functions deploy create-booking cancel-booking --use-api"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

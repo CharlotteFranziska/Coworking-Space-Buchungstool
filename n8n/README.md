@@ -1,4 +1,4 @@
-# n8n-Automatisierung (Render + Gmail)
+# n8n-Automatisierung (Render + Gmail-API)
 
 n8n läuft kostenlos auf Render: <https://coworkingspace-project-n8n.onrender.com>
 
@@ -8,7 +8,7 @@ n8n läuft kostenlos auf Render: <https://coworkingspace-project-n8n.onrender.co
 Buchung/Storno ──► Supabase-Trigger ──► private.notification_events (Warteschlange)
                                                │  pg_cron, jede Minute
                                                ▼
-                                   pg_net POST an n8n-Webhook ──► n8n ──► Gmail-SMTP ──► Mails
+                                   pg_net POST an n8n-Webhook ──► n8n ──► Gmail-API (OAuth2) ──► Mails
 ```
 
 - Die Buchung hängt **nie** von n8n ab. Ereignisse werden nur vorgemerkt.
@@ -27,7 +27,11 @@ Buchung/Storno ──► Supabase-Trigger ──► private.notification_events 
 | `booking.cancelled` | Stornierung an Kunden |
 | `booking.reminder` | Erinnerung an Kunden |
 
-Admin- und Absenderadresse kommen aus Supabase (`private.app_settings`), im Workflow muss nichts angepasst werden.
+Die Admin-Adresse kommt aus Supabase (`private.app_settings`), Absender ist das Gmail-Konto des Credentials.
+Im Workflow muss nichts angepasst werden, nur die Credentials auswählen.
+
+**Warum Gmail-API statt SMTP?** Render Free blockiert ausgehende SMTP-Ports (25/465/587), SMTP-Versuche enden im Timeout.
+Die Gmail-API läuft über HTTPS und funktioniert deshalb.
 
 ## Einrichtung
 
@@ -46,4 +50,6 @@ UPDATE private.notification_events SET status = 'pending', attempts = 0 WHERE st
 
 - `HTTP 403`: Das Secret in n8n (Header Auth) stimmt nicht mit `n8n_webhook_secret` in Supabase überein.
 - `HTTP 404`: Workflow in n8n nicht veröffentlicht/aktiv, oder falsche Webhook-URL.
-- Mails kommen nicht an: In n8n unter *Executions* nachsehen; meist ist das Gmail-App-Passwort falsch.
+- Mails kommen nicht an: In n8n unter *Executions* nachsehen.
+- `invalid_grant` / „Token has been expired or revoked“: Der Google-Zustimmungsbildschirm steht noch auf „Testen“
+  (Anmeldung läuft nach 7 Tagen ab). Auf „In Produktion“ stellen und im Credential neu anmelden.

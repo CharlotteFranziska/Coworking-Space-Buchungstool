@@ -48,7 +48,7 @@ INSERT INTO private.app_settings (key, value) VALUES
   ('n8n_webhook_url',    'https://coworkingspace-project-n8n.onrender.com/webhook/coworking-booking-events'),
   ('n8n_webhook_secret', 'BITTE-AENDERN-langes-zufaelliges-geheimnis'),
   ('admin_email',        'admin@example.com'),
-  ('sender_email',       'deine.adresse@gmail.com'),
+  ('sender_email',       'deine.adresse@gmail.com'),  -- nur Info, Absender ist das Gmail-Konto in n8n
   ('max_attempts',       '10')
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
 

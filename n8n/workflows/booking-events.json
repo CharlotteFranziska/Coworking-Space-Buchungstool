@@ -113,17 +113,19 @@
     },
     {
       "parameters": {
-        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
-        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
         "subject": "=Buchungsbestätigung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
-        "emailFormat": "text",
-        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung ist bestätigt.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis bald im Coworking Space!",
+        "emailType": "text",
+        "message": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung ist bestätigt.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis bald im Coworking Space!",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "senderName": "Coworking Space"
         }
       },
       "name": "Bestätigung an Kunden",
-      "type": "n8n-nodes-base.emailSend",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
         520,
@@ -132,17 +134,19 @@
     },
     {
       "parameters": {
-        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
-        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.admin_email }}",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Webhook (Supabase)').item.json.body.admin_email }}",
         "subject": "=Neue Buchung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
-        "emailFormat": "text",
-        "text": "=Neue Buchung von {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }} ({{ $('Webhook (Supabase)').item.json.body.user.email }})\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\nNotiz: {{ $('Webhook (Supabase)').item.json.body.booking.notes || '–' }}",
+        "emailType": "text",
+        "message": "=Neue Buchung von {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }} ({{ $('Webhook (Supabase)').item.json.body.user.email }})\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\nNotiz: {{ $('Webhook (Supabase)').item.json.body.booking.notes || '–' }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "senderName": "Coworking Space"
         }
       },
       "name": "Info an Admin",
-      "type": "n8n-nodes-base.emailSend",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
         520,
@@ -151,17 +155,19 @@
     },
     {
       "parameters": {
-        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
-        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
         "subject": "=Stornierung: {{ $('Webhook (Supabase)').item.json.body.space.name }}",
-        "emailFormat": "text",
-        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung wurde storniert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}",
+        "emailType": "text",
+        "message": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\ndeine Buchung wurde storniert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "senderName": "Coworking Space"
         }
       },
       "name": "Stornierung an Kunden",
-      "type": "n8n-nodes-base.emailSend",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
         760,
@@ -170,17 +176,19 @@
     },
     {
       "parameters": {
-        "fromEmail": "=Coworking Space <{{ $('Webhook (Supabase)').item.json.body.sender_email }}>",
-        "toEmail": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Webhook (Supabase)').item.json.body.user.email }}",
         "subject": "=Erinnerung: Morgen im Coworking Space",
-        "emailFormat": "text",
-        "text": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\nkurze Erinnerung: Ab morgen ist dein Platz reserviert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis morgen!",
+        "emailType": "text",
+        "message": "=Hallo {{ $('Webhook (Supabase)').item.json.body.user.full_name || '' }},\n\nkurze Erinnerung: Ab morgen ist dein Platz reserviert.\n\nPlatz: {{ $('Webhook (Supabase)').item.json.body.space.name }}{{ $('Webhook (Supabase)').item.json.body.space.location ? ' (' + $('Webhook (Supabase)').item.json.body.space.location + ')' : '' }}\nZeitraum: {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.start_date).toFormat('dd.MM.yyyy') }} – {{ DateTime.fromISO($('Webhook (Supabase)').item.json.body.booking.end_date).toFormat('dd.MM.yyyy') }}\n{{ $('Webhook (Supabase)').item.json.body.equipment.length ? 'Equipment: ' + $('Webhook (Supabase)').item.json.body.equipment.join(', ') : 'Kein Equipment gebucht' }}\n\nBis morgen!",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "senderName": "Coworking Space"
         }
       },
       "name": "Erinnerung an Kunden",
-      "type": "n8n-nodes-base.emailSend",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
         1000,

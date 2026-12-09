@@ -1,0 +1,40 @@
+name: Keep-alive
+
+# Hält das kostenlose Supabase-Projekt aktiv (pausiert sonst nach 7 Tagen ohne Aktivität)
+# und weckt n8n auf Render. Läuft alle 3 Tage und lässt sich manuell starten.
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Supabase anfragen
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Secrets SUPABASE_URL und SUPABASE_ANON_KEY fehlen (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/equipment?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY")
+          echo "Supabase antwortet mit HTTP $status"
+          [ "$status" = "200" ] || exit 1
+
+      - name: n8n auf Render wecken
+        env:
+          N8N_URL: ${{ vars.N8N_URL || 'https://coworkingspace-project-n8n.onrender.com' }}
+        run: |
+          # Render Free braucht nach dem Einschlafen bis zu ~1 Minute zum Starten.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 --retry 2 "$N8N_URL/healthz" || true)
+          echo "n8n antwortet mit HTTP $status"
+          # Kein Fehler, falls n8n nicht erreichbar ist – entscheidend ist Supabase.

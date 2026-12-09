@@ -8,7 +8,7 @@ und dazu Equipment (Monitor, Headset …) auswählen.
 | Frontend | React 19, TypeScript, Vite, React Router (responsive für Desktop und Smartphone) |
 | Backend | Supabase: PostgreSQL, Auth, Edge Functions, Row Level Security |
 | Datenbankschema | Prisma (Schema + Migrationen) |
-| Automatisierung | n8n auf Render (Bestätigungs-, Storno-, Admin- und Erinnerungsmails über Gmail-SMTP) |
+| Automatisierung | n8n auf Render (Bestätigungs-, Storno-, Admin- und Erinnerungsmails über die Gmail-API mit OAuth2) |
 | Hosting | Vercel (Frontend), Supabase und Render jeweils im kostenlosen Tarif |
 | Tests | Vitest + React Testing Library (Unit/Komponenten), Playwright (End-to-End) |
 
@@ -70,33 +70,50 @@ nur im Browser-Speicher. So lässt sich das Frontend sofort ausprobieren.
    ```sql
    update public.profiles set role = 'ADMIN' where email = 'deine@adresse.de';
    ```
-5. Edge Functions deployen und Secrets setzen:
+5. Edge Functions deployen (kein Docker nötig):
    ```bash
    npx supabase login
    npx supabase link --project-ref <projekt-ref>
    npm run functions:deploy
-   npx supabase secrets set RECAPTCHA_SECRET_KEY=...
    ```
+   Die Supabase-Schlüssel (`SUPABASE_URL`, Secret- und Publishable-Key) stellt Supabase den Functions automatisch bereit.
+   Optional: `npx supabase secrets set ALLOWED_ORIGIN=https://<deine-app>.vercel.app RECAPTCHA_SECRET_KEY=...`
 
 ## Mails mit n8n einrichten
 
 Voraussetzung: `supabase/schema.sql` ist ausgeführt. Alles läuft in kostenlosen Tarifen.
 
-1. **Gmail-App-Passwort:** Im Google-Konto die Bestätigung in zwei Schritten aktivieren, dann unter
-   <https://myaccount.google.com/apppasswords> ein App-Passwort „n8n“ erzeugen (16 Zeichen).
+> Render Free blockiert ausgehende SMTP-Ports. Deshalb verschickt n8n die Mails über die **Gmail-API (OAuth2)**, nicht per SMTP.
+
+1. **Google-Cloud-Projekt:** In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen,
+   die **Gmail API** aktivieren, den OAuth-Zustimmungsbildschirm (Typ „Extern“) einrichten und eine
+   OAuth-Client-ID vom Typ „Webanwendung“ erstellen. Als autorisierte Weiterleitungs-URI die *OAuth Redirect URL*
+   aus dem n8n-Credential eintragen (`https://coworkingspace-project-n8n.onrender.com/rest/oauth2-credential/callback`).
+   Den Zustimmungsbildschirm danach **veröffentlichen** („In Produktion“), sonst läuft die Anmeldung alle 7 Tage ab.
 2. **n8n öffnen:** <https://coworkingspace-project-n8n.onrender.com> (der erste Aufruf kann bis zu 1 Minute dauern).
 3. **Zugangsdaten anlegen** (*Credentials → Create*):
-   - *SMTP*: Name „Gmail SMTP“, User = deine Gmail-Adresse, Passwort = App-Passwort, Host `smtp.gmail.com`, Port `465`, SSL/TLS an.
+   - *Gmail OAuth2 API*: Client-ID und Client-Secret aus Schritt 1 eintragen, *Sign in with Google* und mit dem Absender-Gmail-Konto anmelden.
    - *Header Auth*: Name „Supabase Webhook Secret“, Name des Headers `X-Webhook-Secret`, Wert = ein langes zufälliges Geheimnis.
 4. **Workflow importieren:** *Workflows → Import from File* → `n8n/workflows/booking-events.json`.
-   Im Knoten „Webhook (Supabase)“ die Header-Auth-Zugangsdaten wählen, in den vier Mail-Knoten „Gmail SMTP“.
+   Im Knoten „Webhook (Supabase)“ die Header-Auth-Zugangsdaten wählen, in den vier Gmail-Knoten das Gmail-OAuth2-Credential.
    Speichern und **veröffentlichen/aktivieren**.
-5. **Supabase verbinden:** `supabase/notifications.sql` öffnen, in Abschnitt 2 dasselbe Geheimnis, deine Admin-Adresse
-   und deine Gmail-Adresse (Absender) eintragen, dann im SQL Editor ausführen.
+5. **Supabase verbinden:** `supabase/notifications.sql` öffnen, in Abschnitt 2 dasselbe Geheimnis und deine Admin-Adresse
+   eintragen, dann im SQL Editor ausführen. (Absender ist automatisch das Gmail-Konto aus dem Credential.)
 6. **Testen:** In der App eine Buchung anlegen. Nach 1–2 Minuten kommen Bestätigung und Admin-Mail.
    Status prüfen: `SELECT id, event, status, attempts, last_error FROM private.notification_events ORDER BY id DESC;`
 
 Details und Fehlersuche: [`n8n/README.md`](n8n/README.md).
+
+## GitHub Actions
+
+| Workflow | Wann | Was |
+| --- | --- | --- |
+| `ci.yml` | bei jedem Push und Pull Request | Lint, Typecheck, Prisma-Validierung, Vitest, Build |
+| `keep-alive.yml` | alle 3 Tage + manuell | fragt Supabase an (Free-Projekte pausieren nach 7 Tagen ohne Aktivität) und weckt n8n auf Render |
+
+Secrets für den Keep-alive unter *Settings → Secrets and variables → Actions → New repository secret*:
+`SUPABASE_URL` (z. B. `https://<projekt-ref>.supabase.co`) und `SUPABASE_ANON_KEY` (anon bzw. publishable key).
+Hinweis: GitHub pausiert zeitgesteuerte Workflows, wenn 60 Tage lang nichts im Repository passiert.
 
 ## Frontend auf Vercel
 
