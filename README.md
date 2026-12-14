@@ -85,6 +85,10 @@ Voraussetzung: `supabase/schema.sql` ist ausgeführt. Alles läuft in kostenlose
 
 > Render Free blockiert ausgehende SMTP-Ports. Deshalb verschickt n8n die Mails über die **Gmail-API (OAuth2)**, nicht per SMTP.
 
+![n8n-Workflow „booking-events“: Webhook von Supabase, Verzweigung nach Ereignis, Gmail-Versand](docs/screenshots/n8n-workflow.png)
+
+*Der n8n-Workflow: Supabase meldet neue Buchungen, Stornierungen und Erinnerungen per Webhook, n8n verschickt daraufhin die passenden Mails über Gmail.*
+
 1. **Google-Cloud-Projekt:** In der [Google Cloud Console](https://console.cloud.google.com/) ein Projekt anlegen,
    die **Gmail API** aktivieren, den OAuth-Zustimmungsbildschirm (Typ „Extern“) einrichten und eine
    OAuth-Client-ID vom Typ „Webanwendung“ erstellen. Als autorisierte Weiterleitungs-URI die *OAuth Redirect URL*
