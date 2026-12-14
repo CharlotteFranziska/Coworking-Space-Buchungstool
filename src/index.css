@@ -76,7 +76,7 @@ input, select, textarea {
 
 .tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .tabs button { font: inherit; padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
-.tabs button[aria-selected='true'] { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); }
+.tabs button[aria-selected='true'], .tabs button[aria-pressed='true'] { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); }
@@ -102,3 +102,60 @@ th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(-
 .demo-login p { margin: 0 0 .75rem; }
 .demo-login-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .demo-login-note { font-size: .85rem; opacity: .8; margin: 0; }
+
+/* Ansichtswechsel Liste / 3D-Plan */
+.view-switch { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-top: .75rem; }
+.view-switch p { margin: 0; }
+.view-switch .tabs { margin: 0; }
+
+/* 3D-Raumplan */
+.plan { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; margin-top: 1rem; align-items: start; }
+.plan-stage { position: relative; }
+.plan-floors { position: absolute; top: .75rem; left: .75rem; z-index: 1; margin: 0; }
+.plan-floors button { font-size: .85rem; padding: .3rem .75rem; box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
+.plan-canvas { height: 560px; background: #eef1f4; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; touch-action: none; }
+.plan-fallback { display: grid; place-items: center; height: 100%; margin: 0; padding: 1rem; text-align: center; color: var(--muted); }
+.plan-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .85rem; margin: .5rem 0 0; }
+.plan-side { display: flex; flex-direction: column; gap: .75rem; }
+.plan-side > p { margin: 0; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 1rem; }
+.plan-list-title { font-size: .95rem; margin: .25rem 0 0; }
+.plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.plan-list-item {
+  width: 100%; display: flex; align-items: center; gap: .5rem; text-align: left; font: inherit; font-size: .9rem; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .45rem .65rem; color: var(--text);
+}
+.plan-list-item .grow { flex: 1; }
+.plan-list-item .muted { font-size: .8rem; }
+.plan-list-item[aria-pressed='true'] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; }
+.dot-free { background: #3fa36b; }
+.dot-busy { background: #c4553c; }
+.dot-filtered { background: #b8bec6; }
+
+/* Beschriftungen im 3D-Plan (HTML-Overlay von drei) */
+.plan-label, .plan-floor-label { pointer-events: none; user-select: none; white-space: nowrap; font-family: system-ui, sans-serif; }
+.plan-label { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgb(255 255 255 / 90%); color: var(--text); border: 1px solid var(--border); }
+.plan-label-free { border-color: #3fa36b; }
+.plan-label-busy { border-color: #c4553c; color: var(--busy); }
+.plan-label-filtered { opacity: .55; }
+.plan-floor-label { font-size: 13px; font-weight: 700; color: var(--primary); background: var(--surface); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--primary); }
+
+@media (max-width: 860px) {
+  .plan { grid-template-columns: 1fr; }
+  .plan-canvas { height: 420px; }
+}
+@media (max-width: 600px) {
+  .plan-canvas { height: 340px; }
+  .plan-floors { position: static; margin-bottom: .5rem; }
+}
+.plan-canvas { position: relative; }
+.plan-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+
+/* Sitzplatzauswahl im Buchungsformular */
+.seat-choice { border: 1px solid var(--border); border-radius: 8px; padding: .75rem 1rem; margin: 0; display: flex; flex-direction: column; gap: .5rem; }
+.seat-choice legend { padding: 0 .25rem; color: var(--muted); font-size: .9rem; }
+.seat-choice .radio { flex-direction: row; align-items: center; gap: .5rem; color: var(--text); font-size: 1rem; }
+.seat-choice select { max-width: 220px; }
+.card-foot { flex-wrap: wrap; }
+.dot-partial { background: #e0a23a; }
+.plan-label-partial { border-color: #e0a23a; }

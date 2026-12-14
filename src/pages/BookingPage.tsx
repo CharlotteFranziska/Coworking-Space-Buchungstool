@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BookingForm } from '../components/BookingForm'
 import { useApi } from '../context/ApiContext'
-import { formatEquipment, formatRange } from '../lib/format'
+import { formatEquipment, formatRange, formatSpace } from '../lib/format'
 import { periodFromQuery } from '../lib/period'
 import { getRecaptchaToken } from '../lib/recaptcha'
 import type { Booking, Equipment, Space } from '../types'
@@ -28,7 +28,7 @@ export function BookingPage({ today }: { today: string }) {
       <section className="confirmation" aria-labelledby="confirm-title">
         <h1 id="confirm-title">Buchung bestätigt</h1>
         <p>
-          <strong>{space.name}</strong> ist für dich reserviert: {formatRange(confirmed.startDate, confirmed.endDate)}.
+          <strong>{formatSpace(space.name, confirmed.seatNumber)}</strong> ist für dich reserviert: {formatRange(confirmed.startDate, confirmed.endDate)}.
         </p>
         {confirmed.equipment.length > 0 && <p>Equipment: {formatEquipment(confirmed.equipment)}</p>}
         <p className="muted">Eine Bestätigung erhältst du zusätzlich per E-Mail.</p>
@@ -48,6 +48,8 @@ export function BookingPage({ today }: { today: string }) {
         equipment={equipment}
         today={today}
         initialPeriod={periodFromQuery(params, today)}
+        initialSeat={Number(params.get('platz')) || null}
+        getOccupiedRanges={api.getOccupiedRanges}
         getEquipmentAvailability={api.getEquipmentAvailability}
         onSubmit={async (input) => {
           const recaptchaToken = await getRecaptchaToken('booking')

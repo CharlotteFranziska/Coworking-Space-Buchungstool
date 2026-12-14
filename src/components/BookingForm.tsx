@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { buildRange, countDays, isIsoDate, validateBookingRequest, type EquipmentSelection } from '../lib/booking-rules'
+import {
+  buildRange,
+  busySeats,
+  countDays,
+  isIsoDate,
+  supportsSeatBooking,
+  validateBookingRequest,
+  type EquipmentSelection,
+  type OccupiedRange,
+} from '../lib/booking-rules'
 import { formatEquipment, formatRange } from '../lib/format'
 import type { Period } from '../lib/period'
 import type { CreateBookingInput, EquipmentAvailability } from '../services/api'
@@ -11,13 +20,31 @@ interface Props {
   space: Space
   equipment: Equipment[]
   initialPeriod: Period
+  /** Vorausgewählter Sitzplatz (z. B. aus dem 3D-Plan). */
+  initialSeat?: number | null
   today: string
   getEquipmentAvailability(start: string, end: string): Promise<EquipmentAvailability>
+  /** Für die Sitzplatzauswahl in Räumen; ohne diese Funktion wird keine Belegung angezeigt. */
+  getOccupiedRanges?(start: string, end: string): Promise<OccupiedRange[]>
   onSubmit(input: CreateBookingInput): Promise<void>
 }
 
-export function BookingForm({ space, equipment, initialPeriod, today, getEquipmentAvailability, onSubmit }: Props) {
+export function BookingForm({
+  space,
+  equipment,
+  initialPeriod,
+  initialSeat = null,
+  today,
+  getEquipmentAvailability,
+  getOccupiedRanges,
+  onSubmit,
+}: Props) {
+  const seatBooking = supportsSeatBooking(space)
+  const validInitialSeat = seatBooking && initialSeat !== null && initialSeat <= space.capacity ? initialSeat : null
   const [period, setPeriod] = useState<Period>(initialPeriod)
+  // null = ganzer Raum
+  const [seat, setSeat] = useState<number | null>(validInitialSeat)
+  const [occupied, setOccupied] = useState<OccupiedRange[]>([])
   const [notes, setNotes] = useState('')
   const [quantities, setQuantities] = useState<Record<string, number>>({})
   const [availability, setAvailability] = useState<EquipmentAvailability | undefined>(undefined)
@@ -40,6 +67,26 @@ export function BookingForm({ space, equipment, initialPeriod, today, getEquipme
     }
   }, [getEquipmentAvailability, equipment.length, hasValidStart, range.start, range.end])
 
+  useEffect(() => {
+    if (!seatBooking || !hasValidStart || !getOccupiedRanges) return
+    let cancelled = false
+    getOccupiedRanges(range.start, range.end).then(
+      (o) => !cancelled && setOccupied(o),
+      () => !cancelled && setOccupied([]),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [getOccupiedRanges, seatBooking, hasValidStart, range.start, range.end])
+
+  const busy = seatBooking && hasValidStart ? busySeats(space, range, occupied) : []
+  const seatNumbers = Array.from({ length: seatBooking ? space.capacity : 0 }, (_, i) => i + 1)
+
+  function chooseMode(mode: 'room' | 'seat') {
+    if (mode === 'room') setSeat(null)
+    else setSeat(seatNumbers.find((n) => !busy.includes(n)) ?? 1)
+  }
+
   const selection: EquipmentSelection[] = Object.entries(quantities)
     .filter(([, quantity]) => quantity > 0)
     .map(([equipmentId, quantity]) => ({ equipmentId, quantity }))
@@ -56,9 +103,14 @@ export function BookingForm({ space, equipment, initialPeriod, today, getEquipme
       endDate: range.end,
       notes: notes || undefined,
       equipment: selection.length > 0 ? selection : undefined,
+      seatNumber: seat ?? undefined,
     }
     // Clientseitige Prüfung nur für schnelles Feedback – die verbindliche Prüfung erfolgt serverseitig.
     const validation = validateBookingRequest(input, today)
+    if (seat !== null && busy.includes(seat)) validation.push('Dieser Sitzplatz ist im Zeitraum bereits belegt.')
+    if (seat === null && busy.length > 0) {
+      validation.push('Der Raum ist im Zeitraum teilweise belegt. Bitte einen einzelnen Platz wählen.')
+    }
     if (availability) {
       for (const s of selection) {
         if (s.quantity > (availability[s.equipmentId] ?? 0)) {
@@ -83,6 +135,37 @@ export function BookingForm({ space, equipment, initialPeriod, today, getEquipme
   return (
     <form className="form" onSubmit={handleSubmit} noValidate aria-label="Buchungsformular">
       <PeriodPicker value={period} onChange={setPeriod} minDate={today} />
+      {seatBooking && (
+        <fieldset className="seat-choice">
+          <legend>Was möchtest du buchen?</legend>
+          <label className="radio">
+            <input type="radio" name="seat-mode" checked={seat === null} onChange={() => chooseMode('room')} />
+            Ganzen Raum (bis {space.capacity} Personen)
+            {busy.length > 0 && <span className="muted"> · im Zeitraum nicht komplett frei</span>}
+          </label>
+          <label className="radio">
+            <input type="radio" name="seat-mode" checked={seat !== null} onChange={() => chooseMode('seat')} />
+            Einzelnen Platz
+            <span className="muted">
+              {' '}
+              · {space.capacity - busy.length} von {space.capacity} frei
+            </span>
+          </label>
+          {seat !== null && (
+            <label>
+              Platz
+              <select value={seat} onChange={(e) => setSeat(Number(e.target.value))}>
+                {seatNumbers.map((n) => (
+                  <option key={n} value={n} disabled={busy.includes(n)}>
+                    Platz {n}
+                    {busy.includes(n) ? ' (belegt)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </fieldset>
+      )}
       <EquipmentPicker equipment={equipment} availability={availability} value={quantities} onChange={setQuantities} />
       <label>
         Notiz (optional)
@@ -96,6 +179,11 @@ export function BookingForm({ space, equipment, initialPeriod, today, getEquipme
           </p>
         ) : (
           <p>Bitte ein Startdatum wählen.</p>
+        )}
+        {seatBooking && (
+          <p>
+            Gebucht wird: <strong>{seat === null ? 'der ganze Raum' : `Platz ${seat}`}</strong>
+          </p>
         )}
         {selectedItems.length > 0 && (
           <p>

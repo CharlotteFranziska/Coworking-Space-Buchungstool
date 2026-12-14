@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useApi } from '../context/ApiContext'
-import { formatEquipment, formatRange } from '../lib/format'
+import { formatEquipment, formatRange, formatSpace } from '../lib/format'
 import { BOOKING_STATUS_LABELS, type Booking } from '../types'
 
 export function MyBookingsPage({ today }: { today: string }) {
@@ -36,7 +36,7 @@ export function MyBookingsPage({ today }: { today: string }) {
           {bookings.map((b) => (
             <li key={b.id} className="list-item">
               <div>
-                <strong>{b.space?.name ?? 'Arbeitsplatz'}</strong>
+                <strong>{formatSpace(b.space?.name ?? 'Arbeitsplatz', b.seatNumber)}</strong>
                 <div className="muted">{formatRange(b.startDate, b.endDate)}</div>
                 {b.equipment.length > 0 && <div className="muted">Equipment: {formatEquipment(b.equipment)}</div>}
               </div>

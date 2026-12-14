@@ -11,6 +11,11 @@ export function formatRange(start: string, end: string): string {
   return start === end ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`
 }
 
+/** "Meetingraum Alster, Platz 3" bzw. nur der Name, wenn der ganze Raum gebucht ist. */
+export function formatSpace(name: string, seatNumber: number | null | undefined): string {
+  return seatNumber ? `${name}, Platz ${seatNumber}` : name
+}
+
 export function formatEquipment(items: { name: string; quantity: number }[]): string {
   return items.map((e) => (e.quantity > 1 ? `${e.quantity}× ${e.name}` : e.name)).join(', ')
 }

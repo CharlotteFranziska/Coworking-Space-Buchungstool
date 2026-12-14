@@ -1,4 +1,4 @@
-import { addDays, isSpaceAvailable, rangesOverlap, toIsoDate, validateBookingRequest, type DateRange, type OccupiedRange } from '../lib/booking-rules'
+import { addDays, isSeatAvailable, isSpaceAvailable, rangesOverlap, supportsSeatBooking, toIsoDate, validateBookingRequest, type DateRange, type OccupiedRange } from '../lib/booking-rules'
 import type { AppUser, AvailabilityBlock, Booking, Equipment, Space } from '../types'
 import { ApiError, type BookingApi, type CreateBookingInput, type EquipmentAvailability } from './api'
 
@@ -77,7 +77,9 @@ export function createMockApi(options: MockOptions = {}): BookingApi {
     return structuredClone({ ...b, space: s && { id: s.id, name: s.name, type: s.type } })
   }
   const occupied = (): OccupiedRange[] => [
-    ...bookings.filter((b) => b.status !== 'CANCELLED').map((b) => ({ spaceId: b.spaceId, start: b.startDate, end: b.endDate })),
+    ...bookings
+      .filter((b) => b.status !== 'CANCELLED')
+      .map((b) => ({ spaceId: b.spaceId, start: b.startDate, end: b.endDate, seatNumber: b.seatNumber })),
     ...blocks.map((b) => ({ spaceId: b.spaceId, start: b.startDate, end: b.endDate })),
   ]
   /** Wie get_equipment_availability in der Datenbank: kleinster freier Bestand über alle Tage. */
@@ -133,8 +135,12 @@ export function createMockApi(options: MockOptions = {}): BookingApi {
       const space = spaces.find((s) => s.id === input.spaceId && s.isActive)
       if (!space) throw new ApiError('Arbeitsplatz nicht gefunden.', 404)
       const range = { start: input.startDate, end: input.endDate }
-      if (!isSpaceAvailable(space.id, range, occupied())) {
-        throw new ApiError('Der Zeitraum ist bereits belegt.', 409)
+      const seat = input.seatNumber ?? null
+      if (seat !== null && (!supportsSeatBooking(space) || seat > space.capacity)) {
+        throw new ApiError('Diesen Sitzplatz gibt es in diesem Raum nicht.', 422)
+      }
+      if (seat === null ? !isSpaceAvailable(space.id, range, occupied()) : !isSeatAvailable(space.id, seat, range, occupied())) {
+        throw new ApiError(seat === null ? 'Der Zeitraum ist bereits belegt.' : 'Dieser Sitzplatz ist im Zeitraum bereits belegt.', 409)
       }
       const available = equipmentAvailability(range)
       const selected = (input.equipment ?? []).map((sel) => {
@@ -151,6 +157,7 @@ export function createMockApi(options: MockOptions = {}): BookingApi {
         startDate: input.startDate,
         endDate: input.endDate,
         status: 'CONFIRMED',
+        seatNumber: seat,
         notes: input.notes?.trim() || null,
         createdAt: new Date().toISOString(),
         equipment: selected,

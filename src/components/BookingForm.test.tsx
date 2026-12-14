@@ -93,4 +93,56 @@ describe('BookingForm', () => {
     await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Der Zeitraum ist bereits belegt.')
   })
+
+  describe('Räume mit mehreren Plätzen', () => {
+    const room = DEMO_SPACES[4] // Meetingraum Elbe, 4 Plätze
+
+    function setupRoom(occupied: { spaceId: string; start: string; end: string; seatNumber: number | null }[] = []) {
+      const onSubmit = vi.fn().mockResolvedValue(undefined)
+      render(
+        <BookingForm
+          space={room}
+          equipment={[]}
+          today="2027-03-01"
+          initialPeriod={{ start: '2027-03-02', mode: 'day', count: 1 }}
+          getEquipmentAvailability={vi.fn().mockResolvedValue({})}
+          getOccupiedRanges={vi.fn().mockResolvedValue(occupied)}
+          onSubmit={onSubmit}
+        />,
+      )
+      return { onSubmit, user: userEvent.setup() }
+    }
+
+    it('bucht standardmäßig den ganzen Raum', async () => {
+      const { onSubmit, user } = setupRoom()
+      expect(screen.getByLabelText(/Ganzen Raum/)).toBeChecked()
+      await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ spaceId: room.id, seatNumber: undefined }))
+    })
+
+    it('bucht einen einzelnen Platz und sperrt belegte Plätze', async () => {
+      const { onSubmit, user } = setupRoom([{ spaceId: room.id, start: '2027-03-02', end: '2027-03-02', seatNumber: 1 }])
+      expect(await screen.findByText(/3 von 4 frei/)).toBeInTheDocument()
+      await user.click(screen.getByLabelText(/Einzelnen Platz/))
+      const select = screen.getByLabelText('Platz')
+      expect(select).toHaveValue('2')
+      expect(screen.getByRole('option', { name: 'Platz 1 (belegt)' })).toBeDisabled()
+      await user.selectOptions(select, '4')
+      await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ seatNumber: 4 }))
+    })
+
+    it('verhindert die Raumbuchung, wenn schon Plätze belegt sind', async () => {
+      const { onSubmit, user } = setupRoom([{ spaceId: room.id, start: '2027-03-02', end: '2027-03-02', seatNumber: 3 }])
+      await screen.findByText(/im Zeitraum nicht komplett frei/)
+      await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Bitte einen einzelnen Platz wählen.')
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
+
+    it('zeigt an Einzeltischen keine Platzauswahl', () => {
+      setup()
+      expect(screen.queryByText('Was möchtest du buchen?')).not.toBeInTheDocument()
+    })
+  })
 })

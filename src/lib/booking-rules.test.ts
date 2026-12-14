@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   addDays,
   buildRange,
+  busySeats,
   countDays,
   isIsoDate,
+  isSeatAvailable,
   isSpaceAvailable,
   rangesOverlap,
+  supportsSeatBooking,
   validateBookingRequest,
+  type OccupiedRange,
 } from './booking-rules'
 
 const SPACE = '00000000-0000-4000-8000-000000000001'
@@ -106,5 +110,35 @@ describe('validateBookingRequest', () => {
     expect(
       validateBookingRequest({ ...valid, equipment: [{ equipmentId: id, quantity: 1 }, { equipmentId: id, quantity: 1 }] }, TODAY),
     ).toEqual(['Equipment wurde doppelt ausgewählt.'])
+  })
+
+  it('prüft den Sitzplatz', () => {
+    expect(validateBookingRequest({ ...valid, seatNumber: 3 }, TODAY)).toEqual([])
+    expect(validateBookingRequest({ ...valid, seatNumber: null }, TODAY)).toEqual([])
+    expect(validateBookingRequest({ ...valid, seatNumber: 0 }, TODAY)).toEqual(['Der gewählte Sitzplatz ist ungültig.'])
+    expect(validateBookingRequest({ ...valid, seatNumber: '2' }, TODAY)).toEqual(['Der gewählte Sitzplatz ist ungültig.'])
+  })
+})
+
+describe('Sitzplätze', () => {
+  const room = { id: 'r1', type: 'MEETING_ROOM', capacity: 4 }
+  const week = { start: '2027-03-01', end: '2027-03-07' }
+
+  it('erlaubt Sitzplatzbuchung nur in Räumen mit mehreren Plätzen', () => {
+    expect(supportsSeatBooking(room)).toBe(true)
+    expect(supportsSeatBooking({ type: 'DESK', capacity: 1 })).toBe(false)
+    expect(supportsSeatBooking({ type: 'PRIVATE_OFFICE', capacity: 1 })).toBe(false)
+  })
+
+  it('belegt nur den gebuchten Sitzplatz, aber den ganzen Raum für Raumbuchungen', () => {
+    const seat2: OccupiedRange = { spaceId: 'r1', start: '2027-03-03', end: '2027-03-03', seatNumber: 2 }
+    expect(isSeatAvailable('r1', 1, week, [seat2])).toBe(true)
+    expect(isSeatAvailable('r1', 2, week, [seat2])).toBe(false)
+    expect(isSpaceAvailable('r1', week, [seat2])).toBe(false)
+    expect(busySeats(room, week, [seat2])).toEqual([2])
+
+    const whole: OccupiedRange = { spaceId: 'r1', start: '2027-03-03', end: '2027-03-03', seatNumber: null }
+    expect(busySeats(room, week, [whole])).toEqual([1, 2, 3, 4])
+    expect(busySeats(room, { start: '2027-03-04', end: '2027-03-05' }, [whole, seat2])).toEqual([])
   })
 })

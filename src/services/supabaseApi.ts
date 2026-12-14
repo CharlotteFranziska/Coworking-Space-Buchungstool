@@ -29,6 +29,7 @@ const toBooking = (r: Row): Booking => ({
   startDate: r.start_date,
   endDate: r.end_date,
   status: r.status,
+  seatNumber: r.seat_number ?? null,
   notes: r.notes,
   createdAt: r.created_at,
   space: r.spaces ? { id: r.spaces.id, name: r.spaces.name, type: r.spaces.type } : undefined,
@@ -109,7 +110,7 @@ export function createSupabaseApi(db: SupabaseClient): BookingApi {
     },
     async getOccupiedRanges(start, end) {
       const rows = check(await db.rpc('get_occupied_ranges', { range_start: start, range_end: end })) as Row[]
-      return rows.map((r) => ({ spaceId: r.space_id, start: r.start_date, end: r.end_date }))
+      return rows.map((r) => ({ spaceId: r.space_id, start: r.start_date, end: r.end_date, seatNumber: r.seat_number ?? null }))
     },
     async listEquipment() {
       return check(await db.from('equipment').select('*').eq('is_active', true).order('name')).map(toEquipment)

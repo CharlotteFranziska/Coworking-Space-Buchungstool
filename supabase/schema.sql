@@ -68,18 +68,29 @@ CREATE TABLE IF NOT EXISTS public.bookings (
   start_date    DATE NOT NULL,
   end_date      DATE NOT NULL,
   status        "BookingStatus" NOT NULL DEFAULT 'CONFIRMED',
+  -- Einzelner Sitzplatz in einem Raum (1 … Kapazität). NULL = ganzer Platz/Raum gebucht.
+  seat_number   INTEGER CHECK (seat_number >= 1),
   notes         TEXT,
   created_at    TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
   cancelled_at  TIMESTAMPTZ(6),
   CONSTRAINT bookings_valid_range CHECK (end_date >= start_date),
-  CONSTRAINT bookings_max_length CHECK (end_date - start_date < 92),
-  -- Doppelbuchungsschutz: Zwei aktive Buchungen desselben Platzes dürfen sich nie überschneiden.
-  -- Greift auch bei gleichzeitigen Anfragen (Fehlercode 23P01).
-  CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
-    space_id WITH =,
-    daterange(start_date, end_date, '[]') WITH &&
-  ) WHERE (status <> 'CANCELLED')
+  CONSTRAINT bookings_max_length CHECK (end_date - start_date < 92)
 );
+
+-- Upgrade bestehender Datenbanken (vor der Sitzplatzbuchung angelegt): Spalte nachrüsten.
+ALTER TABLE public.bookings ADD COLUMN IF NOT EXISTS seat_number INTEGER CHECK (seat_number >= 1);
+
+-- Doppelbuchungsschutz: Zwei aktive Buchungen desselben Platzes dürfen sich nie überschneiden.
+-- Sitzplätze werden als Zahlenbereich verglichen: Platz 3 = [3,3], ganzer Raum = [1,∞).
+-- So kollidieren zwei Buchungen desselben Sitzplatzes und jede Sitzplatzbuchung mit einer
+-- Buchung des ganzen Raums, verschiedene Sitzplätze im selben Raum aber nicht.
+-- Greift auch bei gleichzeitigen Anfragen (Fehlercode 23P01).
+ALTER TABLE public.bookings DROP CONSTRAINT IF EXISTS bookings_no_overlap;
+ALTER TABLE public.bookings ADD CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
+  space_id WITH =,
+  daterange(start_date, end_date, '[]') WITH &&,
+  (CASE WHEN seat_number IS NULL THEN int4range(1, NULL) ELSE int4range(seat_number, seat_number, '[]') END) WITH &&
+) WHERE (status <> 'CANCELLED');
 
 -- Welches Equipment in welcher Menge zu einer Buchung gehört.
 CREATE TABLE IF NOT EXISTS public.booking_equipment (
@@ -164,6 +175,25 @@ CREATE TRIGGER bookings_check_availability_block
   BEFORE INSERT OR UPDATE OF start_date, end_date, space_id, status ON public.bookings
   FOR EACH ROW EXECUTE FUNCTION public.check_availability_block();
 
+-- Sitzplatz nur in Räumen mit mehreren Plätzen und höchstens bis zur Kapazität.
+CREATE OR REPLACE FUNCTION public.check_seat_number()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.seat_number IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.spaces s
+    WHERE s.id = NEW.space_id AND s.type <> 'DESK' AND s.capacity > 1 AND NEW.seat_number <= s.capacity
+  ) THEN
+    RAISE EXCEPTION 'Seat does not exist in this space' USING ERRCODE = 'P0001', HINT = 'SEAT_INVALID';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS bookings_check_seat_number ON public.bookings;
+CREATE TRIGGER bookings_check_seat_number
+  BEFORE INSERT OR UPDATE OF seat_number, space_id ON public.bookings
+  FOR EACH ROW EXECUTE FUNCTION public.check_seat_number();
+
 -- Equipment nicht öfter vergeben als vorhanden (Prüfung pro Tag des Buchungszeitraums).
 CREATE OR REPLACE FUNCTION public.check_equipment_availability()
 RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
@@ -205,15 +235,18 @@ CREATE TRIGGER booking_equipment_check_availability
   FOR EACH ROW EXECUTE FUNCTION public.check_equipment_availability();
 
 -- Belegte Zeiträume ohne personenbezogene Daten (für die Verfügbarkeitsanzeige).
-CREATE OR REPLACE FUNCTION public.get_occupied_ranges(range_start date, range_end date)
-RETURNS TABLE (space_id uuid, start_date date, end_date date)
+-- seat_number NULL = ganzer Platz belegt (Raumbuchung oder Sperrzeit).
+-- DROP nötig, weil sich die Rückgabespalten geändert haben (seat_number).
+DROP FUNCTION IF EXISTS public.get_occupied_ranges(date, date);
+CREATE FUNCTION public.get_occupied_ranges(range_start date, range_end date)
+RETURNS TABLE (space_id uuid, start_date date, end_date date, seat_number integer)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT b.space_id, b.start_date, b.end_date
+  SELECT b.space_id, b.start_date, b.end_date, b.seat_number
   FROM public.bookings b
   WHERE b.status <> 'CANCELLED'
     AND daterange(b.start_date, b.end_date, '[]') && daterange(range_start, range_end, '[]')
   UNION ALL
-  SELECT a.space_id, a.start_date, a.end_date
+  SELECT a.space_id, a.start_date, a.end_date, NULL::integer
   FROM public.availability_blocks a
   WHERE daterange(a.start_date, a.end_date, '[]') && daterange(range_start, range_end, '[]');
 $$;
@@ -238,21 +271,24 @@ $$;
 
 -- Buchung inklusive Equipment in einer Transaktion anlegen.
 -- Nur für die Edge Function (Service Role) freigegeben, nicht direkt für Clients.
+-- p_seat_number steht hinten und ist optional, damit ältere Aufrufe (6 Parameter) weiter funktionieren.
+DROP FUNCTION IF EXISTS public.create_booking(uuid, uuid, date, date, text, jsonb);
 CREATE OR REPLACE FUNCTION public.create_booking(
   p_user_id uuid,
   p_space_id uuid,
   p_start_date date,
   p_end_date date,
   p_notes text DEFAULT NULL,
-  p_equipment jsonb DEFAULT '[]'::jsonb
+  p_equipment jsonb DEFAULT '[]'::jsonb,
+  p_seat_number integer DEFAULT NULL
 )
 RETURNS public.bookings LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_booking public.bookings%ROWTYPE;
   v_item    jsonb;
 BEGIN
-  INSERT INTO public.bookings (user_id, space_id, start_date, end_date, notes, status)
-  VALUES (p_user_id, p_space_id, p_start_date, p_end_date, p_notes, 'CONFIRMED')
+  INSERT INTO public.bookings (user_id, space_id, start_date, end_date, seat_number, notes, status)
+  VALUES (p_user_id, p_space_id, p_start_date, p_end_date, p_seat_number, p_notes, 'CONFIRMED')
   RETURNING * INTO v_booking;
 
   FOR v_item IN SELECT * FROM jsonb_array_elements(COALESCE(p_equipment, '[]'::jsonb)) LOOP
@@ -264,8 +300,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.create_booking(uuid, uuid, date, date, text, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_booking(uuid, uuid, date, date, text, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.create_booking(uuid, uuid, date, date, text, jsonb, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_booking(uuid, uuid, date, date, text, jsonb, integer) TO service_role;
 REVOKE ALL ON FUNCTION public.get_occupied_ranges(date, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_occupied_ranges(date, date) TO anon, authenticated;
 REVOKE ALL ON FUNCTION public.get_equipment_availability(date, date) FROM PUBLIC;
