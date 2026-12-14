@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { DEMO_ACCOUNTS } from './lib/demo'
 import { createMockApi, DEMO_SPACES } from './services/mockApi'
 import { renderApp, TODAY } from './test/renderApp'
 
@@ -46,6 +47,14 @@ describe('App', () => {
   it('leitet nicht angemeldete Nutzer zum Login', async () => {
     renderApp(`/buchen/${DEMO_SPACES[0].id}`, createMockApi({ user: null }))
     expect(await screen.findByRole('heading', { name: 'Anmelden' })).toBeInTheDocument()
+  })
+
+  it('meldet per Demo-Button mit dem Demo-Konto an', async () => {
+    const user = userEvent.setup()
+    const api = createMockApi({ user: null })
+    renderApp('/login', api)
+    await user.click(await screen.findByRole('button', { name: 'Als Kunde anmelden' }))
+    expect((await api.getCurrentUser())?.email).toBe(DEMO_ACCOUNTS[0].email)
   })
 
   it('sperrt den Admin-Bereich für normale Nutzer', async () => {

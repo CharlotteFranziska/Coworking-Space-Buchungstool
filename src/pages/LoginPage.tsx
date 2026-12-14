@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useApi } from '../context/ApiContext'
 import { useAuth } from '../context/AuthContext'
+import { DEMO_ACCOUNTS } from '../lib/demo'
 
 export function LoginPage() {
   const { signIn } = useAuth()
@@ -16,6 +17,16 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
 
   const from = (location.state as { from?: string } | null)?.from ?? '/'
+
+  async function signInAs(demoEmail: string, demoPassword: string) {
+    setError(null)
+    try {
+      await signIn(demoEmail, demoPassword)
+      navigate(from, { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Fehler bei der Anmeldung.')
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -37,6 +48,25 @@ export function LoginPage() {
   return (
     <section className="narrow">
       <h1>{mode === 'login' ? 'Anmelden' : 'Registrieren'}</h1>
+      {mode === 'login' && (
+        <aside className="demo-login" aria-labelledby="demo-login-title">
+          <h2 id="demo-login-title">Demo ausprobieren</h2>
+          <p>Ohne Registrierung testen: als Kunde buchen oder als Admin den Verwaltungsbereich ansehen.</p>
+          <div className="demo-login-buttons">
+            {DEMO_ACCOUNTS.map((account) => (
+              <button
+                key={account.email}
+                type="button"
+                className="button button-secondary"
+                onClick={() => signInAs(account.email, account.password)}
+              >
+                Als {account.label} anmelden
+              </button>
+            ))}
+          </div>
+          <p className="demo-login-note">Demo-Daten werden jede Nacht zurückgesetzt. Es werden keine Mails verschickt.</p>
+        </aside>
+      )}
       <form className="form" onSubmit={handleSubmit}>
         {mode === 'register' && (
           <label>

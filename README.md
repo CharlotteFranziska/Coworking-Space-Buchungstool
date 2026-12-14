@@ -3,6 +3,23 @@
 Webanwendung, mit der Kunden Arbeitsplätze und Räume in einem Coworking Space tage- oder wochenweise online buchen
 und dazu Equipment (Monitor, Headset …) auswählen.
 
+## Live-Demo
+
+**➡️ [coworking-space-buchungstool.vercel.app](https://coworking-space-buchungstool.vercel.app/)**
+
+Zum Ausprobieren ohne Registrierung gibt es zwei Demo-Zugänge. Auf der Login-Seite reicht ein Klick auf
+*Als Kunde anmelden* bzw. *Als Admin anmelden*.
+
+| Rolle | E-Mail | Passwort | Was man sieht |
+| --- | --- | --- | --- |
+| Kunde | `demo@example.com` | `Demo-Coworking-2026` | Plätze buchen (mit Equipment), eigene Buchungen ansehen und stornieren |
+| Admin | `demo-admin@example.com` | `Demo-Admin-2026` | zusätzlich alle Buchungen, Plätze, Equipment und Sperrzeiten verwalten |
+
+- Alle Demo-Daten werden **jede Nacht automatisch zurückgesetzt** (pg_cron), Änderungen im Admin-Bereich sind also ausdrücklich erlaubt.
+- An die Demo-Adressen werden keine Mails verschickt. Wer die Bestätigungsmails über n8n sehen möchte,
+  registriert sich mit der eigenen Adresse.
+- Datenbank, Edge Functions und Doppelbuchungsschutz sind echt: Eine bereits belegte Zeit lässt sich nicht noch einmal buchen.
+
 | Bereich | Technik |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite, React Router (responsive für Desktop und Smartphone) |
@@ -43,6 +60,7 @@ nur im Browser-Speicher. So lässt sich das Frontend sofort ausprobieren.
 │   │   └── cancel-booking/
 │   ├── config.toml
 │   ├── schema.sql        komplettes DB-Schema inkl. RLS und Beispieldaten (für den SQL Editor)
+│   ├── demo.sql          öffentliche Demo-Konten, Schutz der Konten, nächtlicher Reset
 │   └── notifications.sql Mail-Warteschlange: Trigger, pg_net-Versand an n8n, pg_cron-Wiederholung
 ├── n8n/                 Workflow + Anleitung
 └── vercel.json          Weiterleitung aller Pfade auf die React-App
@@ -125,6 +143,26 @@ Repository bei Vercel importieren (Framework: Vite), Umgebungsvariablen `VITE_SU
 `VITE_SUPABASE_ANON_KEY` setzen, deployen. `vercel.json` sorgt dafür, dass Links wie `/meine-buchungen` direkt funktionieren.
 In Supabase unter *Authentication → URL Configuration* die Vercel-URL als Site URL eintragen.
 
+Damit die Edge Functions nur Anfragen von der eigenen Seite annehmen (CORS):
+
+```bash
+npx supabase secrets set ALLOWED_ORIGIN=https://coworking-space-buchungstool.vercel.app
+```
+
+## Live-Demo einrichten
+
+1. In Supabase unter *Authentication → Users → Add user → Create new user* zwei Konten anlegen:
+   `demo@example.com` und `demo-admin@example.com`, beliebiges Passwort, **Auto Confirm User** anhaken.
+2. `supabase/demo.sql` im SQL Editor ausführen. Das Skript
+   - setzt die Passwörter aus der Tabelle oben und macht `demo-admin@example.com` zum Admin,
+   - verhindert, dass jemand Passwort oder E-Mail der Demo-Konten über die API ändert,
+   - verwirft Mails an die Demo-Konten (die `example.com`-Adressen sind nicht zustellbar),
+   - legt den pg_cron-Job `coworking-demo-reset` an: Jede Nacht um 03:00 UTC werden Beispielplätze,
+     Equipment, Sperrzeiten und die Demo-Buchungen wiederhergestellt. Sofort zurücksetzen: `SELECT private.reset_demo_data();`
+
+Der Demo-Admin hat echte Admin-Rechte, sieht also auch Buchungen anderer Nutzer. Er kann aber weder Rollen
+vergeben noch Konten löschen, und alles, was er an Plätzen und Equipment ändert, setzt der Reset zurück.
+
 ### Prisma
 
 `prisma/schema.prisma` bildet dieselben Tabellen ab (geprüft: `prisma migrate diff` gegen eine mit `schema.sql`
@@ -168,7 +206,6 @@ npm run build
 
 ## Nächste Schritte
 
-- [ ] Supabase-Projekt anlegen und verbinden
 - [ ] Admin: Buchungen ändern/verschieben, Filter und Export
 - [ ] Kalenderansicht der Belegung pro Platz
 - [ ] Edge Functions mit Deno-Tests absichern (`deno test`)

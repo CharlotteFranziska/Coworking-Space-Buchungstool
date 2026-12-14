@@ -96,3 +96,9 @@ th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(-
 .equipment-row:last-child { border-bottom: 0; }
 .equipment-row input[type='number'] { width: 4.5rem; }
 .equipment-row .name { flex: 1 1 180px; color: var(--text); }
+
+.demo-login { background: var(--surface); border: 1px dashed var(--primary); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1rem; max-width: 640px; }
+.demo-login h2 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.demo-login p { margin: 0 0 .75rem; }
+.demo-login-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.demo-login-note { font-size: .85rem; opacity: .8; margin: 0; }
