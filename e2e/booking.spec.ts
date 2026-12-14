@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('Kunde bucht einen Arbeitsplatz mit Equipment für eine Woche', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?ansicht=liste')
   await expect(page.getByRole('heading', { name: 'Arbeitsplätze & Räume' })).toBeVisible()
 
   await page.getByLabel('Einheit').selectOption('week')
@@ -19,4 +19,21 @@ test('Kunde bucht einen Arbeitsplatz mit Equipment für eine Woche', async ({ pa
   await expect(page.getByText('Flex Desk 1')).toBeVisible()
   await expect(page.getByText('Bestätigt')).toBeVisible()
   await expect(page.getByText('Equipment: Headset')).toBeVisible()
+})
+
+test('Kunde wählt im 3D-Plan einen Raum und bucht einen einzelnen Platz', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('.plan-canvas canvas')).toBeVisible()
+
+  await page.getByRole('button', { name: /Private Office 1/ }).click()
+  const card = page.getByRole('article')
+  await card.getByRole('link', { name: 'Ganzen Raum buchen' }).click()
+
+  await page.getByLabel(/Einzelnen Platz/).check()
+  await page.getByRole('combobox', { name: 'Platz', exact: true }).selectOption('2')
+  await page.getByRole('button', { name: 'Verbindlich buchen' }).click()
+  await expect(page.getByText('Private Office 1, Platz 2')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Weitere Plätze ansehen' }).click()
+  await expect(page.getByRole('button', { name: /Private Office 1/ })).toContainText('2 von 3 frei')
 })

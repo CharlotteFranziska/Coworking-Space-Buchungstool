@@ -1,6 +1,6 @@
 // Edge Function: Buchung anlegen
-// POST { spaceId, startDate, endDate, notes?, equipment?: [{ equipmentId, quantity }], recaptchaToken? }
-import { validateBookingRequest, type EquipmentSelection } from '../_shared/booking-rules.ts'
+// POST { spaceId, startDate, endDate, notes?, equipment?: [{ equipmentId, quantity }], seatNumber?, recaptchaToken? }
+import { supportsSeatBooking, validateBookingRequest, type EquipmentSelection } from '../_shared/booking-rules.ts'
 import { adminClient, getUser } from '../_shared/clients.ts'
 import { corsHeaders, json } from '../_shared/http.ts'
 import { isRateLimited, verifyRecaptcha } from '../_shared/security.ts'
@@ -33,10 +33,16 @@ Deno.serve(async (req) => {
 
   const { data: space } = await db
     .from('spaces')
-    .select('id, name, is_active')
+    .select('id, name, type, capacity, is_active')
     .eq('id', body.spaceId)
     .maybeSingle()
   if (!space || !space.is_active) return json({ error: 'Arbeitsplatz nicht gefunden.' }, 404)
+
+  // Optional: einzelner Sitzplatz in einem Raum (ohne Angabe wird der ganze Raum gebucht).
+  const seatNumber = typeof body.seatNumber === 'number' ? body.seatNumber : null
+  if (seatNumber !== null && (!supportsSeatBooking(space) || seatNumber > space.capacity)) {
+    return json({ error: 'Diesen Sitzplatz gibt es in diesem Raum nicht.' }, 422)
+  }
 
   // Buchung und Equipment werden in einer Transaktion angelegt (SQL-Funktion create_booking).
   // Die endgültige Verfügbarkeitsprüfung macht die Datenbank (Exclusion Constraint + Trigger),
@@ -49,10 +55,15 @@ Deno.serve(async (req) => {
     p_end_date: body.endDate,
     p_notes: typeof body.notes === 'string' ? body.notes.trim() || null : null,
     p_equipment: equipment.map((e) => ({ equipment_id: e.equipmentId, quantity: e.quantity })),
+    p_seat_number: seatNumber,
   })
 
   if (error) {
-    if (error.code === '23P01') return json({ error: 'Der Zeitraum ist bereits belegt.' }, 409)
+    if (error.code === '23P01') {
+      const message = seatNumber === null ? 'Der Zeitraum ist bereits belegt.' : 'Dieser Sitzplatz ist im Zeitraum bereits belegt.'
+      return json({ error: message }, 409)
+    }
+    if (error.hint === 'SEAT_INVALID') return json({ error: 'Diesen Sitzplatz gibt es in diesem Raum nicht.' }, 422)
     if (error.hint === 'SPACE_BLOCKED') return json({ error: 'Der Platz ist in diesem Zeitraum gesperrt.' }, 409)
     if (error.hint === 'EQUIPMENT_UNAVAILABLE') {
       return json({ error: 'Das gewählte Equipment ist im Zeitraum nicht mehr ausreichend verfügbar.' }, 409)

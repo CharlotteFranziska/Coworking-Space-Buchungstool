@@ -7,7 +7,7 @@ import { renderApp, TODAY } from './test/renderApp'
 
 describe('App', () => {
   it('zeigt alle Plätze mit Verfügbarkeit', async () => {
-    renderApp()
+    renderApp('/?ansicht=liste')
     expect(await screen.findByRole('heading', { name: 'Flex Desk 1' })).toBeInTheDocument()
     expect(screen.getAllByRole('article')).toHaveLength(DEMO_SPACES.length)
     expect(screen.getAllByText('Verfügbar')).toHaveLength(DEMO_SPACES.length)
@@ -15,7 +15,7 @@ describe('App', () => {
 
   it('filtert nach Typ', async () => {
     const user = userEvent.setup()
-    renderApp()
+    renderApp('/?ansicht=liste')
     await screen.findByRole('heading', { name: 'Flex Desk 1' })
     await user.selectOptions(screen.getByLabelText('Typ'), 'MEETING_ROOM')
     expect(screen.getAllByRole('article')).toHaveLength(2)
@@ -24,7 +24,7 @@ describe('App', () => {
   it('markiert belegte Plätze', async () => {
     const api = createMockApi({ today: () => TODAY })
     await api.createBooking({ spaceId: DEMO_SPACES[0].id, startDate: TODAY, endDate: TODAY })
-    renderApp('/', api)
+    renderApp('/?ansicht=liste', api)
     const card = (await screen.findByRole('heading', { name: 'Flex Desk 1' })).closest('article')!
     expect(await within(card).findByText('Belegt')).toBeInTheDocument()
   })
@@ -42,6 +42,21 @@ describe('App', () => {
     expect(screen.getByText('Equipment: Webcam')).toBeInTheDocument()
     const [booking] = await api.listMyBookings()
     expect(booking.equipment).toEqual([expect.objectContaining({ name: 'Webcam', quantity: 1 })])
+  })
+
+  it('bucht einen einzelnen Sitzplatz aus dem 3D-Plan', async () => {
+    const user = userEvent.setup()
+    const office = DEMO_SPACES[5]
+    const { api } = renderApp(`/buchen/${office.id}?start=2027-03-08&mode=day&count=1&platz=2`)
+    expect(await screen.findByRole('heading', { name: 'Private Office 1 buchen' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Platz')).toHaveValue('2')
+    expect(screen.getByText('Platz 2', { selector: 'strong' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
+    expect(await screen.findByRole('heading', { name: 'Buchung bestätigt' })).toBeInTheDocument()
+    expect(screen.getByText('Private Office 1, Platz 2')).toBeInTheDocument()
+    const [booking] = await api.listMyBookings()
+    expect(booking.seatNumber).toBe(2)
   })
 
   it('leitet nicht angemeldete Nutzer zum Login', async () => {

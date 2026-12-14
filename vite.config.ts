@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // three.js landet in einem eigenen, erst bei Bedarf geladenen Chunk (3D-Plan) und ist daher größer.
+  build: { chunkSizeWarningLimit: 1000 },
   test: {
     environment: 'jsdom',
     globals: true,

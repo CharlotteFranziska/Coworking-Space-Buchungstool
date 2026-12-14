@@ -68,8 +68,11 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
     'event',        p_event,
     'booking',      jsonb_build_object(
                       'id', b.id, 'start_date', b.start_date, 'end_date', b.end_date,
-                      'status', b.status, 'notes', b.notes),
-    'space',        jsonb_build_object('id', s.id, 'name', s.name, 'type', s.type, 'location', s.location),
+                      'status', b.status, 'notes', b.notes, 'seat_number', b.seat_number),
+    -- Bei Sitzplatzbuchungen steht der Platz direkt im Namen („Meetingraum Alster, Platz 3“),
+    -- so zeigen die Mails ihn ohne Änderung am n8n-Workflow an.
+    'space',        jsonb_build_object('id', s.id, 'type', s.type, 'location', s.location,
+                      'name', s.name || COALESCE(', Platz ' || b.seat_number, '')),
     'user',         jsonb_build_object('email', p.email, 'full_name', p.full_name),
     'equipment',    COALESCE((
                       SELECT jsonb_agg(be.quantity || '× ' || e.name ORDER BY e.name)

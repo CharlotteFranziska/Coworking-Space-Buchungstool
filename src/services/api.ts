@@ -16,6 +16,8 @@ export interface CreateBookingInput {
   endDate: string
   notes?: string
   equipment?: EquipmentSelection[]
+  /** Einzelner Sitzplatz im Raum; fehlt er, wird der ganze Raum gebucht. */
+  seatNumber?: number
   recaptchaToken?: string
 }
 

@@ -181,6 +181,12 @@ BEGIN
         jsonb_build_array(jsonb_build_object('equipment_id', (SELECT id FROM public.equipment WHERE name = 'Webcam'), 'quantity', 1)));
     EXCEPTION WHEN OTHERS THEN NULL;
     END;
+    -- Einzelner Sitzplatz im Privatbüro (zeigt im 3D-Plan einen teilweise belegten Raum).
+    BEGIN
+      PERFORM public.create_booking(v_demo_user, (SELECT id FROM public.spaces WHERE name = 'Private Office 1'),
+        v_today, v_today + 4, 'Sitzplatz-Beispiel', '[]'::jsonb, 2);
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
     BEGIN
       PERFORM public.create_booking(v_demo_user, (SELECT id FROM public.spaces WHERE name = 'Fixed Desk A'),
         v_today - 10, v_today - 6, NULL, '[]'::jsonb);

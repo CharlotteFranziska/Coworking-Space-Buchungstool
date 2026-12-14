@@ -22,6 +22,8 @@ export interface BookingRequest {
   endDate: string
   notes?: string
   equipment?: EquipmentSelection[]
+  /** Einzelner Sitzplatz in einem Raum (1 … Kapazität). Fehlt er, wird der ganze Platz/Raum gebucht. */
+  seatNumber?: number | null
 }
 
 export const MAX_BOOKING_DAYS = 91
@@ -29,6 +31,7 @@ export const MAX_ADVANCE_DAYS = 365
 export const MAX_NOTES_LENGTH = 500
 export const MAX_EQUIPMENT_ITEMS = 10
 export const MAX_EQUIPMENT_QUANTITY = 10
+export const MAX_SEATS = 50
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -71,10 +74,34 @@ export function rangesOverlap(a: DateRange, b: DateRange): boolean {
 
 export interface OccupiedRange extends DateRange {
   spaceId: string
+  /** Belegter Sitzplatz. null/fehlend = ganzer Platz belegt (Buchung des ganzen Raums oder Sperrzeit). */
+  seatNumber?: number | null
 }
 
+/** Räume mit mehreren Plätzen lassen sich ganz oder platzweise buchen, Einzeltische nur ganz. */
+export function supportsSeatBooking(space: { type: string; capacity: number }): boolean {
+  return space.type !== 'DESK' && space.capacity > 1
+}
+
+/** Ganzer Platz/Raum frei: keine einzige überschneidende Belegung (auch kein einzelner Sitzplatz). */
 export function isSpaceAvailable(spaceId: string, range: DateRange, occupied: OccupiedRange[]): boolean {
   return !occupied.some((o) => o.spaceId === spaceId && rangesOverlap(o, range))
+}
+
+/** Einzelner Sitzplatz frei: weder der ganze Raum noch genau dieser Platz ist belegt. */
+export function isSeatAvailable(spaceId: string, seatNumber: number, range: DateRange, occupied: OccupiedRange[]): boolean {
+  return !occupied.some(
+    (o) => o.spaceId === spaceId && rangesOverlap(o, range) && (o.seatNumber == null || o.seatNumber === seatNumber),
+  )
+}
+
+/** Nummern der belegten Sitzplätze (1 … capacity) eines Raums im Zeitraum. */
+export function busySeats(space: { id: string; capacity: number }, range: DateRange, occupied: OccupiedRange[]): number[] {
+  const seats: number[] = []
+  for (let seat = 1; seat <= space.capacity; seat++) {
+    if (!isSeatAvailable(space.id, seat, range, occupied)) seats.push(seat)
+  }
+  return seats
 }
 
 /**
@@ -113,6 +140,11 @@ export function validateBookingRequest(input: unknown, today: string = toIsoDate
   }
   if (req.equipment !== undefined && req.equipment !== null) {
     errors.push(...validateEquipment(req.equipment))
+  }
+  if (req.seatNumber !== undefined && req.seatNumber !== null) {
+    if (!Number.isInteger(req.seatNumber) || (req.seatNumber as number) < 1 || (req.seatNumber as number) > MAX_SEATS) {
+      errors.push('Der gewählte Sitzplatz ist ungültig.')
+    }
   }
   return errors
 }

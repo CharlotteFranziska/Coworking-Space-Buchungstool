@@ -33,6 +33,8 @@ export interface Booking {
   startDate: string
   endDate: string
   status: BookingStatus
+  /** Gebuchter Sitzplatz in einem Raum; null = ganzer Platz/Raum. */
+  seatNumber: number | null
   notes: string | null
   createdAt: string
   space?: Pick<Space, 'id' | 'name' | 'type'>

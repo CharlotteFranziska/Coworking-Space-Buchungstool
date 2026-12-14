@@ -80,6 +80,8 @@ model Booking {
   startDate   DateTime           @map("start_date") @db.Date
   endDate     DateTime           @map("end_date") @db.Date
   status      BookingStatus      @default(CONFIRMED)
+  /// Einzelner Sitzplatz im Raum (1 … Kapazität), null = ganzer Platz/Raum.
+  seatNumber  Int?               @map("seat_number")
   notes       String?
   createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   cancelledAt DateTime?          @map("cancelled_at") @db.Timestamptz(6)

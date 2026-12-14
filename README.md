@@ -6,6 +6,7 @@ und dazu Equipment (Monitor, Headset …) auswählen.
 | Bereich | Technik |
 | --- | --- |
 | Frontend | React 19, TypeScript, Vite, React Router (responsive für Desktop und Smartphone) |
+| 3D-Raumplan | React Three Fiber + drei (three.js), wird erst beim Öffnen der 3D-Ansicht nachgeladen |
 | Backend | Supabase: PostgreSQL, Auth, Edge Functions, Row Level Security |
 | Datenbankschema | Prisma (Schema + Migrationen) |
 | Automatisierung | n8n auf Render (Bestätigungs-, Storno-, Admin- und Erinnerungsmails über die Gmail-API mit OAuth2) |
@@ -33,13 +34,25 @@ Zum Ausprobieren ohne Registrierung gibt es zwei Demo-Zugänge. Auf der Login-Se
 
 *Der n8n-Workflow: Supabase meldet neue Buchungen, Stornierungen und Erinnerungen per Webhook, n8n verschickt daraufhin die passenden Mails über Gmail.*
 
+## 3D-Raumplan
+
+Die Platzübersicht startet mit dem 3D-Plan. Er zeigt alle Etagen des Coworking Space,
+freie Plätze grün und belegte rot, jeweils für den gewählten Zeitraum. Ein Klick auf einen Tisch oder Raum öffnet die
+Platzkarte mit dem Buchen-Button. Räume mit mehreren Plätzen (Meetingräume, Privatbüros) lassen sich ganz oder
+platzweise buchen: Ein Klick auf einen Stuhl wählt genau diesen Sitzplatz, teilweise belegte Räume erscheinen orange.
+Die Liste gibt es weiterhin über den Umschalter *Liste*. Die Anordnung wird aus den vorhandenen Daten berechnet (Etage aus dem Feld *Ort*),
+neue Plätze aus dem Admin-Bereich erscheinen also automatisch im Plan. three.js wird erst geladen, wenn jemand die
+3D-Ansicht öffnet, die Listenansicht bleibt dadurch schnell.
+
+![3D-Raumplan: drei Etagen mit Arbeitsplätzen, Meetingräumen und Privatbüro, farbig nach Verfügbarkeit](docs/screenshots/3d-raumplan.png)
+
 ## Projektstruktur
 
 ```
 ├── src/
-│   ├── components/      UI-Bausteine (Layout, SpaceCard, BookingForm, EquipmentPicker, PeriodPicker …)
+│   ├── components/      UI-Bausteine (Layout, SpaceCard, BookingForm …), floorplan/ = 3D-Raumplan
 │   ├── context/         ApiProvider (Datenquelle) und AuthProvider (Login-Status)
-│   ├── lib/             Buchungsregeln, Formatierung, Supabase-Client, reCAPTCHA
+│   ├── lib/             Buchungsregeln, Formatierung, Layout des 3D-Plans, Supabase-Client, reCAPTCHA
 │   ├── pages/           Übersicht, Buchung, Meine Buchungen, Login, admin/ (Admin-Bereich)
 │   ├── services/        BookingApi-Schnittstelle mit Supabase- und Mock-Implementierung
 │   └── test/            Test-Setup und Hilfsfunktionen
@@ -67,7 +80,7 @@ Zum Ausprobieren ohne Registrierung gibt es zwei Demo-Zugänge. Auf der Login-Se
 | `profiles` | E-Mail, Name, Firma, Telefon, Rolle (`USER`/`ADMIN`); wird bei der Registrierung automatisch angelegt |
 | `spaces` | Arbeitsplätze und Räume: Name, Typ, Beschreibung, Ort, Kapazität, aktiv |
 | `equipment` | Ausleihbares Equipment mit verfügbarer Stückzahl |
-| `bookings` | Nutzer, Platz, Start- und Enddatum (inklusive), Status, Notiz |
+| `bookings` | Nutzer, Platz, optional Sitzplatz im Raum, Start- und Enddatum (inklusive), Status, Notiz |
 | `booking_equipment` | Equipment und Menge pro Buchung |
 | `availability_blocks` | Sperrzeiten pro Platz |
 
@@ -75,8 +88,10 @@ Zum Ausprobieren ohne Registrierung gibt es zwei Demo-Zugänge. Auf der Login-Se
 
 1. **Frontend:** zeigt die Verfügbarkeit (`get_occupied_ranges`) und prüft Eingaben vorab – nur für schnelles Feedback.
 2. **Edge Function `create-booking`:** prüft Login, Eingaben (`booking-rules.ts`), reCAPTCHA und Rate Limit.
-3. **Datenbank (verbindlich):** Exclusion Constraint `bookings_no_overlap` auf `(space_id, daterange)` für alle nicht
-   stornierten Buchungen, plus Trigger gegen Buchungen in Sperrzeiten. Das greift auch bei gleichzeitigen Anfragen.
+3. **Datenbank (verbindlich):** Exclusion Constraint `bookings_no_overlap` auf `(space_id, daterange, Sitzplatzbereich)`
+   für alle nicht stornierten Buchungen, plus Trigger gegen Buchungen in Sperrzeiten. Ein einzelner Sitzplatz zählt als
+   Bereich `[n,n]`, der ganze Raum als `[1,∞)`. Damit kollidieren zwei Buchungen desselben Platzes und jede Sitzplatzbuchung
+   mit einer Raumbuchung, verschiedene Sitzplätze im selben Raum aber nicht. Das greift auch bei gleichzeitigen Anfragen.
 4. **Equipment:** Ein Trigger prüft pro Tag des Zeitraums, dass nie mehr Stück vergeben sind als vorhanden.
    Buchung und Equipment werden über die SQL-Funktion `create_booking` in einer Transaktion gespeichert.
 

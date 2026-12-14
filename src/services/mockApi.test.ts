@@ -12,7 +12,31 @@ describe('MockApi', () => {
     const api = createMockApi({ today })
     await api.createBooking({ spaceId: desk, startDate: '2027-03-02', endDate: '2027-03-03' })
     const occupied = await api.getOccupiedRanges('2027-03-01', '2027-03-31')
-    expect(occupied).toEqual([{ spaceId: desk, start: '2027-03-02', end: '2027-03-03' }])
+    expect(occupied).toEqual([{ spaceId: desk, start: '2027-03-02', end: '2027-03-03', seatNumber: null }])
+  })
+
+  it('bucht einzelne Sitzplätze in Räumen unabhängig voneinander', async () => {
+    const api = createMockApi({ today })
+    const room = DEMO_SPACES[3].id
+    await api.createBooking({ spaceId: room, startDate: '2027-03-02', endDate: '2027-03-02', seatNumber: 1 })
+    const second = await api.createBooking({ spaceId: room, startDate: '2027-03-02', endDate: '2027-03-02', seatNumber: 2 })
+    expect(second.seatNumber).toBe(2)
+    await expect(api.createBooking({ spaceId: room, startDate: '2027-03-02', endDate: '2027-03-02', seatNumber: 1 })).rejects.toMatchObject({
+      status: 409,
+      message: 'Dieser Sitzplatz ist im Zeitraum bereits belegt.',
+    })
+    // Ganzer Raum geht nicht mehr, solange einzelne Plätze belegt sind.
+    await expect(api.createBooking({ spaceId: room, startDate: '2027-03-02', endDate: '2027-03-02' })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('lehnt Sitzplätze an Einzeltischen und jenseits der Kapazität ab', async () => {
+    const api = createMockApi({ today })
+    await expect(api.createBooking({ spaceId: desk, startDate: '2027-03-02', endDate: '2027-03-02', seatNumber: 1 })).rejects.toMatchObject({
+      status: 422,
+    })
+    await expect(
+      api.createBooking({ spaceId: DEMO_SPACES[4].id, startDate: '2027-03-02', endDate: '2027-03-02', seatNumber: 5 }),
+    ).rejects.toMatchObject({ status: 422 })
   })
 
   it('verhindert Doppelbuchungen mit Status 409', async () => {

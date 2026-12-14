@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useApi } from '../../context/ApiContext'
-import { formatEquipment, formatRange } from '../../lib/format'
+import { formatEquipment, formatRange, formatSpace } from '../../lib/format'
 import { BOOKING_STATUS_LABELS, type Booking } from '../../types'
 
 // TODO: Buchungen ändern (Zeitraum/Platz verschieben), Filter nach Datum/Platz, Export.
@@ -42,7 +42,7 @@ export function AdminBookings() {
         <tbody>
           {bookings.map((b) => (
             <tr key={b.id}>
-              <td>{b.space?.name}</td>
+              <td>{b.space && formatSpace(b.space.name, b.seatNumber)}</td>
               <td>{formatRange(b.startDate, b.endDate)}</td>
               <td>{formatEquipment(b.equipment) || '–'}</td>
               <td>{b.userEmail ?? b.userId}</td>
