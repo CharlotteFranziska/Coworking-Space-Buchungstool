@@ -1,6 +1,6 @@
 # Coworking Space – Buchungstool
 
-Webanwendung, mit der Kunden Arbeitsplätze und Räume in einem Coworking Space tage- oder wochenweise online buchen
+Anwendung, mit der Kunden Arbeitsplätze und Räume in einem Coworking Space tage- oder wochenweise online buchen
 und dazu Equipment (Monitor, Headset …) auswählen.
 
 | Bereich | Technik |
