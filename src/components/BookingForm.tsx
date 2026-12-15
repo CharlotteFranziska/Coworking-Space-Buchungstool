@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import {
   addDays,
   buildRange,
@@ -12,12 +12,12 @@ import {
   type EquipmentSelection,
   type OccupiedRange,
 } from '../lib/booking-rules'
-import { eachDay, lastDayOfMonth } from '../lib/calendar'
-import { formatDate, formatEquipment, formatWeekday } from '../lib/format'
-import type { Period } from '../lib/period'
+import { useAsync } from '../context'
+import { eachDay, lastDayOfMonth, type Period } from '../lib/dates'
+import { cx, errorMessage, formatDate, formatEquipment, formatWeekday } from '../lib/format'
 import type { CreateBookingInput, EquipmentAvailability } from '../services/api'
 import type { Equipment, Space } from '../types'
-import { BookingCalendar, type DayStatus } from './BookingCalendar'
+import { BookingCalendar, Legend, type DayStatus } from './BookingCalendar'
 import { EquipmentPicker } from './EquipmentPicker'
 
 const PRESETS: { label: string; mode: BookingMode; count: number }[] = [
@@ -51,60 +51,40 @@ export function BookingForm({
   onSubmit,
 }: Props) {
   const seatBooking = supportsSeatBooking(space)
-  const validInitialSeat = seatBooking && initialSeat !== null && initialSeat <= space.capacity ? initialSeat : null
   const [period, setPeriod] = useState<Period>(initialPeriod)
   // null = ganzer Raum
-  const [seat, setSeat] = useState<number | null>(validInitialSeat)
-  const [occupied, setOccupied] = useState<OccupiedRange[]>([])
+  const [seat, setSeat] = useState<number | null>(
+    seatBooking && initialSeat !== null && initialSeat <= space.capacity ? initialSeat : null,
+  )
   const [notes, setNotes] = useState('')
   const [quantities, setQuantities] = useState<Record<string, number>>({})
-  const [availability, setAvailability] = useState<EquipmentAvailability | undefined>(undefined)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  // Im Kalender angezeigter Monat (erster Tag), meldet der Kalender selbst.
+  const [calendarMonth, setCalendarMonth] = useState<string | null>(null)
 
   const range = buildRange(period.start, period.mode, period.count)
   const hasValidStart = isIsoDate(range.start)
   const days = hasValidStart ? countDays(range) : 0
+  const maxDate = addDays(today, MAX_ADVANCE_DAYS)
 
-  useEffect(() => {
-    if (!hasValidStart || equipment.length === 0) return
-    let cancelled = false
-    getEquipmentAvailability(range.start, range.end).then(
-      (a) => !cancelled && setAvailability(a),
-      () => !cancelled && setAvailability(undefined),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [getEquipmentAvailability, equipment.length, hasValidStart, range.start, range.end])
+  const availability = useAsync<EquipmentAvailability | undefined>(
+    hasValidStart && equipment.length > 0 ? () => getEquipmentAvailability(range.start, range.end) : null,
+    [getEquipmentAvailability, equipment.length, hasValidStart, range.start, range.end],
+    undefined,
+  )
+  const occupied = useAsync<OccupiedRange[]>(
+    hasValidStart && getOccupiedRanges ? () => getOccupiedRanges(range.start, range.end) : null,
+    [getOccupiedRanges, hasValidStart, range.start, range.end],
+    [],
+  )
+  const monthOccupied = useAsync<OccupiedRange[]>(
+    calendarMonth && getOccupiedRanges ? () => getOccupiedRanges(calendarMonth, lastDayOfMonth(calendarMonth)) : null,
+    [getOccupiedRanges, calendarMonth],
+    [],
+  )
 
-  useEffect(() => {
-    if (!hasValidStart || !getOccupiedRanges) return
-    let cancelled = false
-    getOccupiedRanges(range.start, range.end).then(
-      (o) => !cancelled && setOccupied(o),
-      () => !cancelled && setOccupied([]),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [getOccupiedRanges, hasValidStart, range.start, range.end])
-
-  // Belegung des im Kalender angezeigten Monats
-  const [calendarMonth, setCalendarMonth] = useState<string | null>(null)
-  const [monthOccupied, setMonthOccupied] = useState<OccupiedRange[]>([])
-  useEffect(() => {
-    if (!calendarMonth || !getOccupiedRanges) return
-    let cancelled = false
-    getOccupiedRanges(calendarMonth, lastDayOfMonth(calendarMonth)).then(
-      (o) => !cancelled && setMonthOccupied(o),
-      () => !cancelled && setMonthOccupied([]),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [getOccupiedRanges, calendarMonth])
-
+  // Belegung je Tag im angezeigten Monat für die Färbung im Kalender.
   const dayStatus: Record<string, DayStatus> = {}
   if (calendarMonth) {
     for (const day of eachDay(calendarMonth, lastDayOfMonth(calendarMonth))) {
@@ -117,6 +97,8 @@ export function BookingForm({
   const busy = hasValidStart ? busySeats(space, range, occupied) : []
   const freeSeats = space.capacity - busy.length
   const seatNumbers = Array.from({ length: seatBooking ? space.capacity : 0 }, (_, i) => i + 1)
+  const half = Math.ceil(seatNumbers.length / 2)
+  const seatRows = [seatNumbers.slice(0, half), seatNumbers.slice(half)]
 
   function chooseMode(mode: 'room' | 'seat') {
     if (mode === 'room') setSeat(null)
@@ -131,8 +113,18 @@ export function BookingForm({
     quantity: s.quantity,
   }))
 
-  function choosePreset(mode: BookingMode, count: number) {
-    setPeriod({ ...period, mode, count })
+  /** Schnelle Prüfung im Browser für direktes Feedback – verbindlich prüft der Server. */
+  function validate(input: CreateBookingInput): string[] {
+    const messages = validateBookingRequest(input, today)
+    if (seat !== null && busy.includes(seat)) messages.push('Dieser Sitzplatz ist im Zeitraum bereits belegt.')
+    if (seatBooking && seat === null && busy.length > 0) {
+      messages.push('Der Raum ist im Zeitraum teilweise belegt. Bitte einen einzelnen Platz wählen.')
+    }
+    if (!seatBooking && busy.length > 0) messages.push('Der Platz ist im Zeitraum bereits belegt.')
+    if (availability && selection.some((s) => s.quantity > (availability[s.equipmentId] ?? 0))) {
+      messages.push('Das gewählte Equipment ist im Zeitraum nicht ausreichend verfügbar.')
+    }
+    return messages
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -145,21 +137,7 @@ export function BookingForm({
       equipment: selection.length > 0 ? selection : undefined,
       seatNumber: seat ?? undefined,
     }
-    // Clientseitige Prüfung nur für schnelles Feedback – die verbindliche Prüfung erfolgt serverseitig.
-    const validation = validateBookingRequest(input, today)
-    if (seat !== null && busy.includes(seat)) validation.push('Dieser Sitzplatz ist im Zeitraum bereits belegt.')
-    if (seatBooking && seat === null && busy.length > 0) {
-      validation.push('Der Raum ist im Zeitraum teilweise belegt. Bitte einen einzelnen Platz wählen.')
-    }
-    if (!seatBooking && busy.length > 0) validation.push('Der Platz ist im Zeitraum bereits belegt.')
-    if (availability) {
-      for (const s of selection) {
-        if (s.quantity > (availability[s.equipmentId] ?? 0)) {
-          validation.push('Das gewählte Equipment ist im Zeitraum nicht ausreichend verfügbar.')
-          break
-        }
-      }
-    }
+    const validation = validate(input)
     setErrors(validation)
     if (validation.length > 0) return
 
@@ -167,15 +145,11 @@ export function BookingForm({
     try {
       await onSubmit(input)
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Buchung fehlgeschlagen.'])
+      setErrors([errorMessage(err, 'Buchung fehlgeschlagen.')])
     } finally {
       setSubmitting(false)
     }
   }
-
-  const half = Math.ceil(seatNumbers.length / 2)
-  const seatRows = [seatNumbers.slice(0, half), seatNumbers.slice(half)]
-  const maxDate = addDays(today, MAX_ADVANCE_DAYS)
 
   function renderSeatRow(row: number[]) {
     if (row.length === 0) return null
@@ -183,15 +157,11 @@ export function BookingForm({
       <div className="seat-row">
         {row.map((n) => {
           const isBusy = busy.includes(n)
-          const classes = ['seat']
-          if (isBusy) classes.push('busy')
-          else if (seat === n) classes.push('selected')
-          else if (seat === null) classes.push('included')
           return (
             <button
               key={n}
               type="button"
-              className={classes.join(' ')}
+              className={cx('seat', isBusy ? 'busy' : seat === n ? 'selected' : seat === null && 'included')}
               disabled={isBusy}
               aria-pressed={seat === n}
               aria-label={`Platz ${n}${isBusy ? ' (belegt)' : ''}`}
@@ -276,7 +246,7 @@ export function BookingForm({
                   type="button"
                   className="chip"
                   aria-pressed={period.mode === p.mode && period.count === p.count}
-                  onClick={() => choosePreset(p.mode, p.count)}
+                  onClick={() => setPeriod({ ...period, mode: p.mode, count: p.count })}
                 >
                   {p.label}
                 </button>
@@ -297,14 +267,14 @@ export function BookingForm({
             <fieldset className="booking-panel seat-choice">
               <legend className="panel-title">Was möchtest du buchen?</legend>
               <div className="option-cards">
-                <label className={`option-card${seat === null ? ' selected' : ''}`}>
+                <label className={cx('option-card', seat === null && 'selected')}>
                   <input type="radio" name="seat-mode" checked={seat === null} onChange={() => chooseMode('room')} />
                   <span>
                     <strong>Ganzen Raum</strong> <span className="muted">(bis {space.capacity} Personen)</span>
                     {busy.length > 0 && <span className="option-note"> · im Zeitraum nicht komplett frei</span>}
                   </span>
                 </label>
-                <label className={`option-card${seat !== null ? ' selected' : ''}`}>
+                <label className={cx('option-card', seat !== null && 'selected')}>
                   <input type="radio" name="seat-mode" checked={seat !== null} onChange={() => chooseMode('seat')} />
                   <span>
                     <strong>Einzelnen Platz</strong>{' '}
@@ -323,20 +293,7 @@ export function BookingForm({
                 )}
                 {renderSeatRow(seatRows[1])}
               </div>
-              <div className="calendar-legend">
-                <span>
-                  <span className="legend-swatch swatch-free" />
-                  frei
-                </span>
-                <span>
-                  <span className="legend-swatch swatch-range" />
-                  deine Wahl
-                </span>
-                <span>
-                  <span className="legend-swatch swatch-busy" />
-                  belegt
-                </span>
-              </div>
+              <Legend items={[['free', 'frei'], ['range', 'deine Wahl'], ['busy', 'belegt']]} />
             </fieldset>
           )}
 
@@ -352,23 +309,11 @@ export function BookingForm({
               <>
                 <div className="ticket-dates">
                   {days === 1 ? (
-                    <div>
-                      <span className="ticket-label">Datum</span>
-                      <strong>{formatDate(range.start)}</strong>
-                      <span className="muted">{formatWeekday(range.start)}</span>
-                    </div>
+                    <TicketDate label="Datum" day={range.start} />
                   ) : (
                     <>
-                      <div>
-                        <span className="ticket-label">Check-in</span>
-                        <strong>{formatDate(range.start)}</strong>
-                        <span className="muted">{formatWeekday(range.start)}</span>
-                      </div>
-                      <div>
-                        <span className="ticket-label">Check-out</span>
-                        <strong>{formatDate(range.end)}</strong>
-                        <span className="muted">{formatWeekday(range.end)}</span>
-                      </div>
+                      <TicketDate label="Check-in" day={range.start} />
+                      <TicketDate label="Check-out" day={range.end} />
                     </>
                   )}
                 </div>
@@ -412,5 +357,16 @@ export function BookingForm({
         </aside>
       </div>
     </form>
+  )
+}
+
+/** Datum mit Wochentag im Ticket. */
+function TicketDate({ label, day }: { label: string; day: string }) {
+  return (
+    <div>
+      <span className="ticket-label">{label}</span>
+      <strong>{formatDate(day)}</strong>
+      <span className="muted">{formatWeekday(day)}</span>
+    </div>
   )
 }

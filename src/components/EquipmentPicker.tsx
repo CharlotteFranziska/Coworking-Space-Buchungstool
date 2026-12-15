@@ -1,4 +1,5 @@
 import { MAX_EQUIPMENT_QUANTITY } from '../lib/booking-rules'
+import { cx } from '../lib/format'
 import type { EquipmentAvailability } from '../services/api'
 import type { Equipment } from '../types'
 
@@ -26,11 +27,8 @@ export function EquipmentPicker({ equipment, availability, value, onChange }: Pr
           const quantity = value[item.id] ?? 0
           const set = (n: number) => onChange({ ...value, [item.id]: Math.max(0, Math.min(max, Math.floor(n) || 0)) })
           const soldOut = max === 0 && quantity === 0
-          const classes = ['equipment-tile']
-          if (quantity > 0) classes.push('selected')
-          if (soldOut) classes.push('sold-out')
           return (
-            <div className={classes.join(' ')} key={item.id}>
+            <div className={cx('equipment-tile', quantity > 0 && 'selected', soldOut && 'sold-out')} key={item.id}>
               <div className="equipment-text">
                 <strong>{item.name}</strong>
                 {item.description && <span className="muted">{item.description}</span>}

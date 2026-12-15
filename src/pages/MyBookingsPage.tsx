@@ -1,25 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useApi } from '../context/ApiContext'
-import { formatEquipment, formatRange, formatSpace } from '../lib/format'
+import { errorMessage, formatEquipment, formatRange, formatSpace } from '../lib/format'
+import { useApiData } from '../context'
 import { BOOKING_STATUS_LABELS, type Booking } from '../types'
 
 export function MyBookingsPage({ today }: { today: string }) {
-  const api = useApi()
-  const [bookings, setBookings] = useState<Booking[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(() => api.listMyBookings().then(setBookings, (e: Error) => setError(e.message)), [api])
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { api, data: bookings, error, setError, reload } = useApiData<Booking[] | null>((api) => api.listMyBookings(), null)
 
   async function cancel(id: string) {
     setError(null)
     try {
       await api.cancelBooking(id)
-      await load()
+      await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Stornierung fehlgeschlagen.')
+      setError(errorMessage(e, 'Stornierung fehlgeschlagen.'))
     }
   }
 

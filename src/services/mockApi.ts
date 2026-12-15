@@ -54,6 +54,20 @@ interface MockOptions {
   today?: () => string
 }
 
+/** Ändert einen Eintrag (mit id) oder legt ihn an (ohne id; Name muss eindeutig sein) – wie in der Datenbank. */
+function save<T extends { id: string; name: string }>(list: T[], input: Omit<T, 'id'> & { id?: string }, notFound: string, duplicate: string): T {
+  if (input.id) {
+    const idx = list.findIndex((x) => x.id === input.id)
+    if (idx < 0) throw new ApiError(notFound, 404)
+    list[idx] = { ...list[idx], ...input, id: input.id }
+    return list[idx]
+  }
+  if (list.some((x) => x.name === input.name)) throw new ApiError(duplicate, 409)
+  const item = { ...input, id: crypto.randomUUID() } as T
+  list.push(item)
+  return item
+}
+
 /** In-Memory-Implementierung für den Demo-Modus (ohne Supabase) und für Tests. Spiegelt die Regeln der Datenbank. */
 export function createMockApi(options: MockOptions = {}): BookingApi {
   const spaces = structuredClone(options.spaces ?? DEMO_SPACES)
@@ -189,16 +203,7 @@ export function createMockApi(options: MockOptions = {}): BookingApi {
     },
     async saveSpace(input) {
       requireAdmin()
-      if (input.id) {
-        const idx = spaces.findIndex((s) => s.id === input.id)
-        if (idx < 0) throw new ApiError('Arbeitsplatz nicht gefunden.', 404)
-        spaces[idx] = { ...spaces[idx], ...input, id: input.id }
-        return spaces[idx]
-      }
-      if (spaces.some((s) => s.name === input.name)) throw new ApiError('Ein Platz mit diesem Namen existiert bereits.', 409)
-      const space: Space = { ...input, id: crypto.randomUUID() }
-      spaces.push(space)
-      return space
+      return save(spaces, input, 'Arbeitsplatz nicht gefunden.', 'Ein Platz mit diesem Namen existiert bereits.')
     },
     async listAllEquipment() {
       requireAdmin()
@@ -206,16 +211,7 @@ export function createMockApi(options: MockOptions = {}): BookingApi {
     },
     async saveEquipment(input) {
       requireAdmin()
-      if (input.id) {
-        const idx = equipment.findIndex((e) => e.id === input.id)
-        if (idx < 0) throw new ApiError('Equipment nicht gefunden.', 404)
-        equipment[idx] = { ...equipment[idx], ...input, id: input.id }
-        return equipment[idx]
-      }
-      if (equipment.some((e) => e.name === input.name)) throw new ApiError('Equipment mit diesem Namen existiert bereits.', 409)
-      const item: Equipment = { ...input, id: crypto.randomUUID() }
-      equipment.push(item)
-      return item
+      return save(equipment, input, 'Equipment nicht gefunden.', 'Equipment mit diesem Namen existiert bereits.')
     },
     async listAvailabilityBlocks() {
       return [...blocks]

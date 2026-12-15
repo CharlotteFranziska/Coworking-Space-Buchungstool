@@ -1,29 +1,23 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useApi } from '../../context/ApiContext'
+import { useState, type FormEvent } from 'react'
+import { errorMessage } from '../../lib/format'
+import { useApiData } from '../../lib/hooks'
 import type { Equipment } from '../../types'
 
 const EMPTY = { name: '', description: '', totalQuantity: 1 }
 
 /** Equipment anlegen, Bestand ändern und deaktivieren. */
 export function AdminEquipment() {
-  const api = useApi()
-  const [items, setItems] = useState<Equipment[]>([])
+  const { api, data: items, error, setError, reload } = useApiData((api) => api.listAllEquipment(), [] as Equipment[])
   const [form, setForm] = useState(EMPTY)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(() => api.listAllEquipment().then(setItems, (e: Error) => setError(e.message)), [api])
-  useEffect(() => {
-    void load()
-  }, [load])
 
   async function save(item: Omit<Equipment, 'id'> & { id?: string }) {
     setError(null)
     try {
       await api.saveEquipment(item)
-      await load()
+      await reload()
       return true
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler')
+      setError(errorMessage(err))
       return false
     }
   }

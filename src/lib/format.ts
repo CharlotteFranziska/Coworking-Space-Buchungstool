@@ -27,3 +27,13 @@ export function formatSpace(name: string, seatNumber: number | null | undefined)
 export function formatEquipment(items: { name: string; quantity: number }[]): string {
   return items.map((e) => (e.quantity > 1 ? `${e.quantity}× ${e.name}` : e.name)).join(', ')
 }
+
+/** Meldung eines abgefangenen Fehlers für die Anzeige. */
+export function errorMessage(err: unknown, fallback = 'Fehler'): string {
+  return err instanceof Error ? err.message : fallback
+}
+
+/** Verbindet CSS-Klassen und lässt leere Werte weg: cx('a', ok && 'b') → "a b". */
+export function cx(...classes: (string | false | null | undefined)[]): string {
+  return classes.filter(Boolean).join(' ')
+}

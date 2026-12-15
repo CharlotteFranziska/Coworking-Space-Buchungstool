@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { DEMO_ACCOUNTS } from './lib/demo'
+import { DEMO_ACCOUNTS } from './services'
 import { createMockApi, DEMO_SPACES } from './services/mockApi'
 import { renderApp, TODAY } from './test/renderApp'
 

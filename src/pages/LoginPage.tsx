@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useApi } from '../context/ApiContext'
-import { useAuth } from '../context/AuthContext'
-import { DEMO_ACCOUNTS } from '../lib/demo'
+import { useApi, useAuth } from '../context'
+import { DEMO_ACCOUNTS } from '../services'
+import { errorMessage } from '../lib/format'
 
 export function LoginPage() {
   const { signIn } = useAuth()
@@ -24,7 +24,7 @@ export function LoginPage() {
       await signIn(demoEmail, demoPassword)
       navigate(from, { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler bei der Anmeldung.')
+      setError(errorMessage(err, 'Fehler bei der Anmeldung.'))
     }
   }
 
@@ -41,7 +41,7 @@ export function LoginPage() {
         setMode('login')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler bei der Anmeldung.')
+      setError(errorMessage(err, 'Fehler bei der Anmeldung.'))
     }
   }
 

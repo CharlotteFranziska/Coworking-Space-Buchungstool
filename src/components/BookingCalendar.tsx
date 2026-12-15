@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isIsoDate, parseIsoDate } from '../lib/booking-rules'
-import { eachDay, lastDayOfMonth, monthOf, shiftMonth } from '../lib/calendar'
+import { eachDay, lastDayOfMonth, monthOf, shiftMonth } from '../lib/dates'
+import { cx } from '../lib/format'
 
 export type DayStatus = 'partial' | 'busy'
 
@@ -72,12 +73,6 @@ export function BookingCalendar({ start, end, minDate, maxDate, onSelect, daySta
           const disabled = day < minDate || (maxDate !== undefined && day > maxDate)
           const inRange = validStart && day >= start && day <= end
           const status = dayStatus[day]
-          const classes = ['calendar-day']
-          if (inRange) classes.push('in-range')
-          if (day === start) classes.push('range-start')
-          if (day === end) classes.push('range-end')
-          if (status) classes.push(`day-${status}`)
-          if (day === minDate) classes.push('today')
           // Komplett ausgebuchte Tage bleiben fokussier- und hoverbar (für den Hinweis), lassen sich aber nicht wählen.
           const soldOut = status === 'busy'
           const hint = soldOut ? ', komplett ausgebucht' : status === 'partial' ? ', teilweise belegt' : ''
@@ -85,7 +80,14 @@ export function BookingCalendar({ start, end, minDate, maxDate, onSelect, daySta
             <button
               key={day}
               type="button"
-              className={classes.join(' ')}
+              className={cx(
+                'calendar-day',
+                inRange && 'in-range',
+                day === start && 'range-start',
+                day === end && 'range-end',
+                status && `day-${status}`,
+                day === minDate && 'today',
+              )}
               disabled={disabled}
               aria-pressed={day === start}
               aria-disabled={soldOut && !disabled ? true : undefined}
@@ -100,20 +102,21 @@ export function BookingCalendar({ start, end, minDate, maxDate, onSelect, daySta
           )
         })}
       </div>
-      <div className="calendar-legend">
-        <span>
-          <span className="legend-swatch swatch-range" />
-          Dein Zeitraum
+      <Legend items={[['range', 'Dein Zeitraum'], ['partial', 'teilweise belegt'], ['busy', 'komplett ausgebucht']]} />
+    </div>
+  )
+}
+
+/** Farblegende unter Kalender und Sitzplan. `swatch` ist die Endung der CSS-Klasse `swatch-…`. */
+export function Legend({ items }: { items: [swatch: string, label: string][] }) {
+  return (
+    <div className="calendar-legend">
+      {items.map(([swatch, label]) => (
+        <span key={swatch}>
+          <span className={`legend-swatch swatch-${swatch}`} />
+          {label}
         </span>
-        <span>
-          <span className="legend-swatch swatch-partial" />
-          teilweise belegt
-        </span>
-        <span>
-          <span className="legend-swatch swatch-busy" />
-          komplett ausgebucht
-        </span>
-      </div>
+      ))}
     </div>
   )
 }

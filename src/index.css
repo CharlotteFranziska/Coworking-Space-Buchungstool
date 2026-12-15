@@ -9,6 +9,10 @@
   --free: #1f7a4d;
   --busy: #b3402a;
   --radius: 10px;
+  /* Statusfarben im 3D-Plan (gleiche Werte wie COLORS in FloorPlanScene.tsx) */
+  --plan-free: #3fa36b;
+  --plan-partial: #e0a23a;
+  --plan-busy: #c4553c;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -47,7 +51,7 @@ input, select, textarea {
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .card p { margin: 0; }
 .card-head, .card-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.card-foot { margin-top: auto; padding-top: .5rem; justify-content: flex-end; }
+.card-foot { margin-top: auto; padding-top: .5rem; justify-content: flex-end; flex-wrap: wrap; }
 
 .badge { font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; font-weight: 600; white-space: nowrap; }
 .badge-free, .badge-confirmed { background: #e3f4ea; color: var(--free); }
@@ -65,7 +69,6 @@ input, select, textarea {
 .form { display: flex; flex-direction: column; gap: 1rem; background: var(--surface); padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); max-width: 640px; }
 .form-inline { flex-direction: row; flex-wrap: wrap; align-items: flex-end; max-width: none; }
 .form-inline .grow { flex: 1 1 200px; }
-.summary p { margin: .2rem 0; }
 .errors { color: var(--busy); margin: 0; padding-left: 1.2rem; }
 .confirmation { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; max-width: 640px; }
 
@@ -106,8 +109,9 @@ th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(-
 .plan-stage { position: relative; }
 .plan-floors { position: absolute; top: .75rem; left: .75rem; z-index: 1; margin: 0; }
 .plan-floors button { font-size: .85rem; padding: .3rem .75rem; box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
-.plan-canvas { height: 560px; background: #eef1f4; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; touch-action: none; }
+.plan-canvas { height: 560px; background: #eef1f4; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; touch-action: none; position: relative; }
 .plan-fallback { display: grid; place-items: center; height: 100%; margin: 0; padding: 1rem; text-align: center; color: var(--muted); }
+.plan-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .plan-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .85rem; margin: .5rem 0 0; }
 .plan-side { display: flex; flex-direction: column; gap: .75rem; }
 .plan-side > p { margin: 0; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 1rem; }
@@ -121,15 +125,17 @@ th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(-
 .plan-list-item .muted { font-size: .8rem; }
 .plan-list-item[aria-pressed='true'] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; }
-.dot-free { background: #3fa36b; }
-.dot-busy { background: #c4553c; }
+.dot-free { background: var(--plan-free); }
+.dot-partial { background: var(--plan-partial); }
+.dot-busy { background: var(--plan-busy); }
 .dot-filtered { background: #b8bec6; }
 
 /* Beschriftungen im 3D-Plan (HTML-Overlay von drei) */
 .plan-label, .plan-floor-label { pointer-events: none; user-select: none; white-space: nowrap; font-family: system-ui, sans-serif; }
 .plan-label { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgb(255 255 255 / 90%); color: var(--text); border: 1px solid var(--border); }
-.plan-label-free { border-color: #3fa36b; }
-.plan-label-busy { border-color: #c4553c; color: var(--busy); }
+.plan-label-free { border-color: var(--plan-free); }
+.plan-label-partial { border-color: var(--plan-partial); }
+.plan-label-busy { border-color: var(--plan-busy); color: var(--busy); }
 .plan-label-filtered { opacity: .55; }
 .plan-floor-label { font-size: 13px; font-weight: 700; color: var(--primary); background: var(--surface); padding: 2px 8px; border-radius: 6px; border: 1px solid var(--primary); }
 
@@ -141,12 +147,7 @@ th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(-
   .plan-canvas { height: 340px; }
   .plan-floors { position: static; margin-bottom: .5rem; }
 }
-.plan-canvas { position: relative; }
-.plan-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 
-.card-foot { flex-wrap: wrap; }
-.dot-partial { background: #e0a23a; }
-.plan-label-partial { border-color: #e0a23a; }
 
 /* ===== Buchungsseite: Kopfbereich, Buchungsleiste, Kalender, Sitzplan, Ticket ===== */
 .booking-page { --sand: #f4f1ea; --sand-line: #e4ddcc; --range: #e3efe9; --range-text: #1f4f42; --partial: #fde8cf; --partial-line: #d08a1e; --busy-bg: #f6dcd5; }
@@ -223,7 +224,7 @@ fieldset.booking-panel > legend + * { clear: both; }
 .swatch-range { background: var(--primary); }
 .swatch-partial { background: var(--partial); border: 1px solid var(--partial-line); }
 .swatch-busy { background: var(--busy-bg); border: 1px solid var(--busy); }
-.swatch-free { border: 2px solid #3fa36b; }
+.swatch-free { border: 2px solid var(--plan-free); }
 
 .option-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .option-card { flex-direction: row; align-items: flex-start; gap: .65rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: .95rem; cursor: pointer; }
@@ -233,7 +234,7 @@ fieldset.booking-panel > legend + * { clear: both; }
 .seat-map { background: #f8f7f3; border: 1px solid var(--sand-line); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; align-items: center; gap: .9rem; }
 .seat-row { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
 .seat-table { width: min(100%, 22rem); height: 3.5rem; border-radius: 12px; background: #e2d6c3; color: #6b5a40; display: grid; place-items: center; font-size: .8rem; font-weight: 600; }
-.seat { font: inherit; font-weight: 700; width: 52px; height: 52px; border-radius: 14px; border: 2px solid #3fa36b; background: var(--surface); color: var(--free); cursor: pointer; }
+.seat { font: inherit; font-weight: 700; width: 52px; height: 52px; border-radius: 14px; border: 2px solid var(--plan-free); background: var(--surface); color: var(--free); cursor: pointer; }
 .seat:hover:not(:disabled, .selected, .included) { background: #eef7f1; }
 .seat.included:hover, .seat.selected:hover { box-shadow: 0 0 0 4px #cfe6dc; }
 .seat.included { background: var(--range); border-color: var(--primary); color: var(--range-text); }
@@ -267,16 +268,16 @@ fieldset.booking-panel > legend + * { clear: both; }
 .ticket-dates .muted { font-size: .85rem; }
 .ticket-label { font-size: .78rem; color: var(--muted); }
 .ticket-line { margin: 0; font-size: .95rem; }
-.ticket-perforation { height: 24px; position: relative; }
-.ticket-perforation::before, .ticket-perforation::after { content: ''; position: absolute; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--sand); }
-.ticket-perforation::before { left: -12px; }
-.ticket-perforation::after { right: -12px; }
 .ticket-perforation {
+  height: 24px; position: relative;
   background:
     linear-gradient(to right, var(--surface) 22px, transparent 22px, transparent calc(100% - 22px), var(--surface) calc(100% - 22px)),
     linear-gradient(to right, var(--border) 50%, transparent 50%) 0 center / 12px 2px repeat-x,
     var(--surface);
 }
+.ticket-perforation::before, .ticket-perforation::after { content: ''; position: absolute; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--sand); }
+.ticket-perforation::before { left: -12px; }
+.ticket-perforation::after { right: -12px; }
 .ticket-bottom textarea { resize: vertical; }
 .ticket-submit { min-height: 52px; font-size: 1.05rem; font-weight: 700; border-radius: 12px; background: var(--primary); color: var(--primary-contrast); width: 100%; }
 .ticket-submit:hover:not(:disabled) { background: #275d4e; }

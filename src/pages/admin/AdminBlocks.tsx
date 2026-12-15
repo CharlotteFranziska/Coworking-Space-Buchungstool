@@ -1,24 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useApi } from '../../context/ApiContext'
-import { formatRange } from '../../lib/format'
+import { useState, type FormEvent } from 'react'
+import { errorMessage, formatRange } from '../../lib/format'
+import { useApiData } from '../../lib/hooks'
 import type { AvailabilityBlock, Space } from '../../types'
+
+const EMPTY = { spaceId: '', startDate: '', endDate: '', reason: '' }
 
 /** Sperrzeiten pflegen (Wartung, Events …). Gesperrte Zeiträume sind nicht buchbar. */
 export function AdminBlocks() {
-  const api = useApi()
-  const [spaces, setSpaces] = useState<Space[]>([])
-  const [blocks, setBlocks] = useState<AvailabilityBlock[]>([])
-  const [form, setForm] = useState({ spaceId: '', startDate: '', endDate: '', reason: '' })
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(async () => {
-    const [s, b] = await Promise.all([api.listAllSpaces(), api.listAvailabilityBlocks()])
-    setSpaces(s)
-    setBlocks(b)
-  }, [api])
-  useEffect(() => {
-    load().catch((e: Error) => setError(e.message))
-  }, [load])
+  const { api, data, error, setError, reload } = useApiData(
+    (api) => Promise.all([api.listAllSpaces(), api.listAvailabilityBlocks()]),
+    [[], []] as [Space[], AvailabilityBlock[]],
+  )
+  const [spaces, blocks] = data
+  const [form, setForm] = useState(EMPTY)
 
   async function create(e: FormEvent) {
     e.preventDefault()
@@ -26,10 +20,10 @@ export function AdminBlocks() {
     if (!form.spaceId || !form.startDate || !form.endDate) return setError('Bitte Platz und Zeitraum angeben.')
     try {
       await api.createAvailabilityBlock({ ...form, reason: form.reason || null })
-      setForm({ spaceId: '', startDate: '', endDate: '', reason: '' })
-      await load()
+      setForm(EMPTY)
+      await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler')
+      setError(errorMessage(err))
     }
   }
 
@@ -79,7 +73,7 @@ export function AdminBlocks() {
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => void api.deleteAvailabilityBlock(b.id).then(load)}
+              onClick={() => void api.deleteAvailabilityBlock(b.id).then(reload)}
             >
               Aufheben
             </button>

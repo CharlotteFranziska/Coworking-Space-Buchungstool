@@ -50,11 +50,13 @@ neue Plätze aus dem Admin-Bereich erscheinen also automatisch im Plan. three.js
 
 ```
 ├── src/
-│   ├── components/      UI-Bausteine (Layout, SpaceCard, BookingForm …), floorplan/ = 3D-Raumplan
-│   ├── context/         ApiProvider (Datenquelle) und AuthProvider (Login-Status)
-│   ├── lib/             Buchungsregeln, Formatierung, Layout des 3D-Plans, Supabase-Client, reCAPTCHA
-│   ├── pages/           Übersicht, Buchung, Meine Buchungen, Login, admin/ (Admin-Bereich)
-│   ├── services/        BookingApi-Schnittstelle mit Supabase- und Mock-Implementierung
+│   ├── App.tsx          Routen, Kopfzeile/Navigation und Login-Schutz
+│   ├── context.tsx      ApiProvider (Datenquelle), AuthProvider (Login-Status), Lade-Hooks
+│   ├── types.ts         Datentypen und deutsche Bezeichnungen
+│   ├── components/      BookingForm (mit Kalender, Sitzplan, Ticket), SpaceCard …, floorplan/ = 3D-Raumplan
+│   ├── lib/             Buchungsregeln, Datum/Kalender, Formatierung, Layout des 3D-Plans, reCAPTCHA
+│   ├── pages/           Übersicht, Buchung, Meine Buchungen, Login, Admin-Bereich
+│   ├── services/        BookingApi-Schnittstelle mit Supabase- und Mock-Implementierung, Demo-Zugänge
 │   └── test/            Test-Setup und Hilfsfunktionen
 ├── e2e/                 Playwright-Tests
 ├── prisma/

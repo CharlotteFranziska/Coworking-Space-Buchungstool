@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BookingForm } from '../components/BookingForm'
-import { useApi } from '../context/ApiContext'
+import { useApi } from '../context'
 import { formatEquipment, formatRange, formatSpace } from '../lib/format'
-import { periodFromQuery } from '../lib/period'
+import { periodFromQuery } from '../lib/dates'
 import { getRecaptchaToken } from '../lib/recaptcha'
 import { SPACE_TYPE_LABELS, type Booking, type Equipment, type Space } from '../types'
 

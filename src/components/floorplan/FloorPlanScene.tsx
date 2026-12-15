@@ -133,18 +133,12 @@ interface ItemProps extends Pick<SceneProps, 'status' | 'busySeats' | 'selection
   item: PlacedSpace
 }
 
-/** Gemeinsame Hover-/Klick-Logik für Tische und Räume. */
-function useInteraction({ item, status, selection, onSelect }: ItemProps) {
+/** Hover und Klick für ein 3D-Objekt; hovered ist der rohe Hover-Zustand. */
+function usePointer(interactive: boolean, select: () => void) {
   const [hovered, setHovered] = useState(false)
-  const state = status[item.space.id] ?? 'filtered'
-  const interactive = state !== 'filtered'
   useCursor(hovered && interactive)
-
   return {
-    state,
-    hovered: hovered && interactive,
-    selected: selection?.spaceId === item.space.id,
-    color: COLORS[state],
+    hovered,
     handlers: {
       onPointerOver: (e: ThreeEvent<PointerEvent>) => {
         e.stopPropagation()
@@ -153,9 +147,23 @@ function useInteraction({ item, status, selection, onSelect }: ItemProps) {
       onPointerOut: () => setHovered(false),
       onClick: (e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation()
-        if (interactive) onSelect({ spaceId: item.space.id, seat: null })
+        if (interactive) select()
       },
     },
+  }
+}
+
+/** Gemeinsame Hover-/Klick-Logik für Tische und Räume. */
+function useInteraction({ item, status, selection, onSelect }: ItemProps) {
+  const state = status[item.space.id] ?? 'filtered'
+  const interactive = state !== 'filtered'
+  const { hovered, handlers } = usePointer(interactive, () => onSelect({ spaceId: item.space.id, seat: null }))
+  return {
+    state,
+    hovered: hovered && interactive,
+    selected: selection?.spaceId === item.space.id,
+    color: COLORS[state],
+    handlers,
   }
 }
 
@@ -206,18 +214,7 @@ function Desk(props: ItemProps) {
       </mesh>
       {/* Stuhl */}
       <group position={[0, 0, item.depth / 2 + 0.4]}>
-        <mesh position={[0, 0.45, 0]} castShadow>
-          <boxGeometry args={[0.5, 0.08, 0.5]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-        <mesh position={[0, 0.75, 0.22]} castShadow>
-          <boxGeometry args={[0.5, 0.55, 0.06]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-        <mesh position={[0, 0.22, 0]}>
-          <cylinderGeometry args={[0.03, 0.03, 0.44]} />
-          <meshStandardMaterial color={COLORS.chair} />
-        </mesh>
+        <Chair color={color} width={0.5} back={{ y: 0.75, z: 0.22, height: 0.55 }} />
       </group>
       <Label item={item} state={state} layer={props.labelLayer} show={hovered || selected || state !== 'filtered'} />
     </group>
@@ -281,39 +278,16 @@ function Seat({
   onSelect,
   labelLayer,
 }: ItemProps & { seat: number; x: number; z: number; facing: 1 | -1; roomState: SpaceStatus }) {
-  const [hovered, setHovered] = useState(false)
   const interactive = roomState !== 'filtered'
   const busy = busySeats[item.space.id]?.includes(seat) ?? false
   const selected = selection?.spaceId === item.space.id && selection.seat === seat
   const color = !interactive ? COLORS.filtered : selected ? COLORS.selected : busy ? COLORS.busy : COLORS.free
-  useCursor(hovered && interactive)
+  const { hovered, handlers } = usePointer(interactive, () => onSelect({ spaceId: item.space.id, seat }))
 
   return (
-    <group
-      position={[x, hovered || selected ? 0.08 : 0, z]}
-      onPointerOver={(e) => {
-        e.stopPropagation()
-        setHovered(true)
-      }}
-      onPointerOut={() => setHovered(false)}
-      onClick={(e) => {
-        e.stopPropagation()
-        if (interactive) onSelect({ spaceId: item.space.id, seat })
-      }}
-    >
-      {/* Sitzfläche, Lehne (vom Tisch abgewandt) und Fuß */}
-      <mesh position={[0, 0.45, 0]} castShadow>
-        <boxGeometry args={[0.48, 0.08, 0.48]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 0.72, -facing * 0.22]} castShadow>
-        <boxGeometry args={[0.48, 0.48, 0.06]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      <mesh position={[0, 0.22, 0]}>
-        <cylinderGeometry args={[0.03, 0.03, 0.44]} />
-        <meshStandardMaterial color={COLORS.chair} />
-      </mesh>
+    <group position={[x, hovered || selected ? 0.08 : 0, z]} {...handlers}>
+      {/* Lehne vom Tisch abgewandt */}
+      <Chair color={color} width={0.48} back={{ y: 0.72, z: -facing * 0.22, height: 0.48 }} />
       {interactive && (hovered || selected) && (
         <Html portal={labelLayer} position={[0, 1.15, 0]} center className={`plan-label plan-label-${busy ? 'busy' : 'free'}`}>
           Platz {seat}
@@ -321,6 +295,26 @@ function Seat({
         </Html>
       )}
     </group>
+  )
+}
+
+/** Stuhl aus Sitzfläche, Lehne und Fuß. */
+function Chair({ color, width, back }: { color: string; width: number; back: { y: number; z: number; height: number } }) {
+  return (
+    <>
+      <mesh position={[0, 0.45, 0]} castShadow>
+        <boxGeometry args={[width, 0.08, width]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+      <mesh position={[0, back.y, back.z]} castShadow>
+        <boxGeometry args={[width, back.height, 0.06]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+      <mesh position={[0, 0.22, 0]}>
+        <cylinderGeometry args={[0.03, 0.03, 0.44]} />
+        <meshStandardMaterial color={COLORS.chair} />
+      </mesh>
+    </>
   )
 }
 

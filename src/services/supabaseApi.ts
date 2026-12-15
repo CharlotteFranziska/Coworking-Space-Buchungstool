@@ -71,6 +71,12 @@ async function invoke<T>(db: SupabaseClient, name: string, body: Record<string, 
   return data as T
 }
 
+/** Legt eine Zeile an (ohne id) bzw. ändert sie (mit id) und liefert die gespeicherte Zeile. */
+async function save(db: SupabaseClient, table: string, id: string | undefined, row: Row): Promise<Row> {
+  const query = id ? db.from(table).update(row).eq('id', id) : db.from(table).insert(row)
+  return check(await query.select().single())
+}
+
 export function createSupabaseApi(db: SupabaseClient): BookingApi {
   const BOOKING_SELECT = '*, spaces(id, name, type), profiles(email), booking_equipment(equipment_id, quantity, equipment(name))'
 
@@ -148,8 +154,7 @@ export function createSupabaseApi(db: SupabaseClient): BookingApi {
         capacity: space.capacity,
         is_active: space.isActive,
       }
-      const query = space.id ? db.from('spaces').update(row).eq('id', space.id) : db.from('spaces').insert(row)
-      return toSpace(check(await query.select().single()))
+      return toSpace(await save(db, 'spaces', space.id, row))
     },
     async listAllEquipment() {
       return check(await db.from('equipment').select('*').order('name')).map(toEquipment)
@@ -161,8 +166,7 @@ export function createSupabaseApi(db: SupabaseClient): BookingApi {
         total_quantity: item.totalQuantity,
         is_active: item.isActive,
       }
-      const query = item.id ? db.from('equipment').update(row).eq('id', item.id) : db.from('equipment').insert(row)
-      return toEquipment(check(await query.select().single()))
+      return toEquipment(await save(db, 'equipment', item.id, row))
     },
     async listAvailabilityBlocks() {
       return check(await db.from('availability_blocks').select('*').order('start_date')).map(toBlock)
