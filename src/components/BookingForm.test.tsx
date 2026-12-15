@@ -25,16 +25,71 @@ function setup({
 }
 
 describe('BookingForm', () => {
-  it('zeigt den Zeitraum an', () => {
+  it('zeigt den Zeitraum im Ticket an', () => {
     setup()
     expect(screen.getByText('02.03.2027')).toBeInTheDocument()
-    expect(screen.getByText('(1 Tag)', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('Dienstag')).toBeInTheDocument()
+    expect(screen.getByText('1 Tag', { selector: '.ticket-line strong' })).toBeInTheDocument()
   })
 
   it('berechnet wochenweise Zeiträume', async () => {
     const { user } = setup()
     await user.selectOptions(screen.getByLabelText('Einheit'), 'week')
-    expect(screen.getByText('(7 Tage)', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('7 Tage')).toBeInTheDocument()
+    expect(screen.getByText('08.03.2027')).toBeInTheDocument()
+  })
+
+  it('setzt die Dauer per Schnellauswahl und markiert den Zeitraum im Kalender', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: '2 Wochen' }))
+    expect(screen.getByRole('button', { name: '2 Wochen' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('14 Tage')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Dienstag, 2\. März 2027/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /Montag, 15\. März 2027/ })).toHaveClass('in-range', 'range-end')
+  })
+
+  it('wählt den Starttag im Kalender', async () => {
+    const { user } = setup()
+    expect(screen.getByRole('button', { name: /Montag, 1\. März 2027/ })).toHaveClass('today')
+    await user.click(screen.getByRole('button', { name: /Mittwoch, 10\. März 2027/ }))
+    expect(screen.getByLabelText('Ab')).toHaveValue('2027-03-10')
+    expect(screen.getByText('10.03.2027')).toBeInTheDocument()
+  })
+
+  it('blättert im Kalender und markiert belegte Tage', async () => {
+    const occupied = [{ spaceId: space.id, start: '2027-04-05', end: '2027-04-06', seatNumber: null }]
+    render(
+      <BookingForm
+        space={space}
+        equipment={[]}
+        today="2027-03-01"
+        initialPeriod={{ start: '2027-03-02', mode: 'day', count: 1 }}
+        getEquipmentAvailability={vi.fn().mockResolvedValue({})}
+        getOccupiedRanges={vi.fn().mockResolvedValue(occupied)}
+        onSubmit={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    expect(screen.getByRole('button', { name: 'Vorheriger Monat' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Nächster Monat' }))
+    expect(screen.getByText('April 2027')).toBeInTheDocument()
+    const soldOut = await screen.findByRole('button', { name: /5\. April 2027, komplett ausgebucht/ })
+    expect(soldOut).toHaveClass('day-busy')
+    expect(soldOut).toHaveAttribute('aria-disabled', 'true')
+    expect(soldOut).toHaveAttribute('data-tooltip', 'komplett ausgebucht')
+    await user.click(soldOut)
+    expect(screen.getByLabelText('Ab')).toHaveValue('2027-03-02')
+    await user.click(screen.getByRole('button', { name: 'Mittwoch, 7. April 2027' }))
+    expect(screen.getByLabelText('Ab')).toHaveValue('2027-04-07')
+  })
+
+  it('erhöht die Equipment-Menge per Plus-Knopf', async () => {
+    const { user } = setup()
+    await screen.findByText('2 frei')
+    await user.click(screen.getByRole('button', { name: 'Mehr Monitor 27"' }))
+    await user.click(screen.getByRole('button', { name: 'Mehr Monitor 27"' }))
+    expect(screen.getByLabelText('Anzahl Monitor 27"')).toHaveValue(2)
+    expect(screen.getByRole('button', { name: 'Mehr Monitor 27"' })).toBeDisabled()
   })
 
   it('zeigt freie Stückzahlen und sperrt ausgebuchtes Equipment', async () => {
@@ -124,10 +179,10 @@ describe('BookingForm', () => {
       const { onSubmit, user } = setupRoom([{ spaceId: room.id, start: '2027-03-02', end: '2027-03-02', seatNumber: 1 }])
       expect(await screen.findByText(/3 von 4 frei/)).toBeInTheDocument()
       await user.click(screen.getByLabelText(/Einzelnen Platz/))
-      const select = screen.getByLabelText('Platz')
-      expect(select).toHaveValue('2')
-      expect(screen.getByRole('option', { name: 'Platz 1 (belegt)' })).toBeDisabled()
-      await user.selectOptions(select, '4')
+      expect(screen.getByRole('button', { name: 'Platz 2' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Platz 1 (belegt)' })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Platz 4' }))
+      expect(screen.getByText('Platz 4', { selector: '.ticket-sub' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ seatNumber: 4 }))
     })

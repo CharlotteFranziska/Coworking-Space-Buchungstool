@@ -7,6 +7,14 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(`${iso}T00:00:00Z`))
 }
 
+const weekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', timeZone: 'UTC' })
+
+/** "2027-03-02" → "Dienstag" */
+export function formatWeekday(iso: string): string {
+  if (!isIsoDate(iso)) return ''
+  return weekdayFormat.format(new Date(`${iso}T00:00:00Z`))
+}
+
 export function formatRange(start: string, end: string): string {
   return start === end ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`
 }
