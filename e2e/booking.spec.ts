@@ -9,7 +9,7 @@ test('Kunde bucht einen Arbeitsplatz mit Equipment für eine Woche', async ({ pa
   await expect(card.getByText('Verfügbar')).toBeVisible()
   await card.getByRole('link', { name: 'Buchen' }).click()
 
-  await expect(page.getByText('(7 Tage)')).toBeVisible()
+  await expect(page.getByText('7 Tage', { exact: true })).toBeVisible()
   await page.getByLabel('Anzahl Headset').fill('1')
   await expect(page.getByText('Equipment: Headset')).toBeVisible()
   await page.getByRole('button', { name: 'Verbindlich buchen' }).click()
@@ -30,7 +30,7 @@ test('Kunde wählt im 3D-Plan einen Raum und bucht einen einzelnen Platz', async
   await card.getByRole('link', { name: 'Ganzen Raum buchen' }).click()
 
   await page.getByLabel(/Einzelnen Platz/).check()
-  await page.getByRole('combobox', { name: 'Platz', exact: true }).selectOption('2')
+  await page.getByRole('button', { name: 'Platz 2', exact: true }).click()
   await page.getByRole('button', { name: 'Verbindlich buchen' }).click()
   await expect(page.getByText('Private Office 1, Platz 2')).toBeVisible()
 

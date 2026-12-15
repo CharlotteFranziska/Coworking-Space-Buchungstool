@@ -1,8 +1,7 @@
 import { render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
-import { ApiProvider } from '../context/ApiContext'
-import { AuthProvider } from '../context/AuthContext'
+import { ApiProvider, AuthProvider } from '../context'
 import type { BookingApi } from '../services/api'
 import { createMockApi } from '../services/mockApi'
 

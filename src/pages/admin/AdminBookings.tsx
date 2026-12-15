@@ -1,25 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useApi } from '../../context/ApiContext'
-import { formatEquipment, formatRange, formatSpace } from '../../lib/format'
+import { errorMessage, formatEquipment, formatRange, formatSpace } from '../../lib/format'
+import { useApiData } from '../../lib/hooks'
 import { BOOKING_STATUS_LABELS, type Booking } from '../../types'
 
 // TODO: Buchungen ändern (Zeitraum/Platz verschieben), Filter nach Datum/Platz, Export.
 export function AdminBookings() {
-  const api = useApi()
-  const [bookings, setBookings] = useState<Booking[]>([])
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(() => api.listAllBookings().then(setBookings, (e: Error) => setError(e.message)), [api])
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { api, data: bookings, error, setError, reload } = useApiData((api) => api.listAllBookings(), [] as Booking[])
 
   async function cancel(id: string) {
     try {
       await api.cancelBooking(id)
-      await load()
+      await reload()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Fehler')
+      setError(errorMessage(e))
     }
   }
 

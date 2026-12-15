@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FloorPlanView } from '../components/floorplan/FloorPlanView'
-import { PeriodPicker } from '../components/PeriodPicker'
 import { SpaceCard } from '../components/SpaceCard'
-import { useApi } from '../context/ApiContext'
-import { buildRange, busySeats, isIsoDate, isSpaceAvailable, supportsSeatBooking, type OccupiedRange } from '../lib/booking-rules'
+import { useApi } from '../context'
+import { buildRange, busySeats, isIsoDate, isSpaceAvailable, supportsSeatBooking, type BookingMode, type OccupiedRange } from '../lib/booking-rules'
 import { formatRange } from '../lib/format'
-import { periodToQuery, type Period } from '../lib/period'
+import { periodToQuery, type Period } from '../lib/dates'
 import { SPACE_TYPE_LABELS, type Space, type SpaceType } from '../types'
 
 export function SpacesPage({ today }: { today: string }) {
@@ -109,5 +108,48 @@ export function SpacesPage({ today }: { today: string }) {
         </div>
       )}
     </section>
+  )
+}
+
+interface PeriodPickerProps {
+  value: Period
+  onChange(value: Period): void
+  minDate: string
+}
+
+/** Auswahl des Buchungszeitraums: Startdatum + Anzahl Tage oder Wochen. */
+function PeriodPicker({ value, onChange, minDate }: PeriodPickerProps) {
+  return (
+    <fieldset className="period">
+      <legend className="sr-only">Zeitraum</legend>
+      <label>
+        Ab
+        <input
+          type="date"
+          value={value.start}
+          min={minDate}
+          required
+          onChange={(e) => onChange({ ...value, start: e.target.value })}
+        />
+      </label>
+      <label>
+        Dauer
+        <input
+          type="number"
+          min={1}
+          max={value.mode === 'week' ? 13 : 91}
+          value={value.count}
+          required
+          onChange={(e) => onChange({ ...value, count: Math.max(1, Number(e.target.value) || 1) })}
+        />
+      </label>
+      <label>
+        Einheit
+        <select value={value.mode} onChange={(e) => onChange({ ...value, mode: e.target.value as BookingMode })}>
+          <option value="day">Tag(e)</option>
+          <option value="week">Woche(n)</option>
+        </select>
+      </label>
+    </fieldset>
   )
 }

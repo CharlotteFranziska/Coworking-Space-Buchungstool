@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { BookingForm } from '../components/BookingForm'
-import { useApi } from '../context/ApiContext'
+import { useApi } from '../context'
 import { formatEquipment, formatRange, formatSpace } from '../lib/format'
-import { periodFromQuery } from '../lib/period'
+import { periodFromQuery } from '../lib/dates'
 import { getRecaptchaToken } from '../lib/recaptcha'
-import type { Booking, Equipment, Space } from '../types'
+import { SPACE_TYPE_LABELS, type Booking, type Equipment, type Space } from '../types'
 
 export function BookingPage({ today }: { today: string }) {
   const { spaceId = '' } = useParams()
@@ -40,9 +40,19 @@ export function BookingPage({ today }: { today: string }) {
   }
 
   return (
-    <section>
-      <h1>{space.name} buchen</h1>
-      {space.description && <p className="muted">{space.description}</p>}
+    <section className="booking-page">
+      <header className="booking-hero">
+        <Link to="/" className="hero-back">
+          ← Alle Plätze
+        </Link>
+        <p className="hero-kicker">
+          {[SPACE_TYPE_LABELS[space.type], space.location, space.capacity > 1 ? `bis ${space.capacity} Personen` : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        <h1>{space.name} buchen</h1>
+        {space.description && <p className="hero-text">{space.description}</p>}
+      </header>
       <BookingForm
         space={space}
         equipment={equipment}

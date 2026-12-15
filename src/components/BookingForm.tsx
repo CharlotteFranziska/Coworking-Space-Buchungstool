@@ -1,20 +1,31 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import {
+  addDays,
   buildRange,
   busySeats,
   countDays,
   isIsoDate,
+  MAX_ADVANCE_DAYS,
   supportsSeatBooking,
   validateBookingRequest,
+  type BookingMode,
   type EquipmentSelection,
   type OccupiedRange,
 } from '../lib/booking-rules'
-import { formatEquipment, formatRange } from '../lib/format'
-import type { Period } from '../lib/period'
+import { useAsync } from '../context'
+import { eachDay, lastDayOfMonth, type Period } from '../lib/dates'
+import { cx, errorMessage, formatDate, formatEquipment, formatWeekday } from '../lib/format'
 import type { CreateBookingInput, EquipmentAvailability } from '../services/api'
 import type { Equipment, Space } from '../types'
+import { BookingCalendar, Legend, type DayStatus } from './BookingCalendar'
 import { EquipmentPicker } from './EquipmentPicker'
-import { PeriodPicker } from './PeriodPicker'
+
+const PRESETS: { label: string; mode: BookingMode; count: number }[] = [
+  { label: '1 Tag', mode: 'day', count: 1 },
+  { label: '3 Tage', mode: 'day', count: 3 },
+  { label: '1 Woche', mode: 'week', count: 1 },
+  { label: '2 Wochen', mode: 'week', count: 2 },
+]
 
 interface Props {
   space: Space
@@ -40,47 +51,54 @@ export function BookingForm({
   onSubmit,
 }: Props) {
   const seatBooking = supportsSeatBooking(space)
-  const validInitialSeat = seatBooking && initialSeat !== null && initialSeat <= space.capacity ? initialSeat : null
   const [period, setPeriod] = useState<Period>(initialPeriod)
   // null = ganzer Raum
-  const [seat, setSeat] = useState<number | null>(validInitialSeat)
-  const [occupied, setOccupied] = useState<OccupiedRange[]>([])
+  const [seat, setSeat] = useState<number | null>(
+    seatBooking && initialSeat !== null && initialSeat <= space.capacity ? initialSeat : null,
+  )
   const [notes, setNotes] = useState('')
   const [quantities, setQuantities] = useState<Record<string, number>>({})
-  const [availability, setAvailability] = useState<EquipmentAvailability | undefined>(undefined)
   const [errors, setErrors] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  // Im Kalender angezeigter Monat (erster Tag), meldet der Kalender selbst.
+  const [calendarMonth, setCalendarMonth] = useState<string | null>(null)
 
   const range = buildRange(period.start, period.mode, period.count)
   const hasValidStart = isIsoDate(range.start)
   const days = hasValidStart ? countDays(range) : 0
+  const maxDate = addDays(today, MAX_ADVANCE_DAYS)
 
-  useEffect(() => {
-    if (!hasValidStart || equipment.length === 0) return
-    let cancelled = false
-    getEquipmentAvailability(range.start, range.end).then(
-      (a) => !cancelled && setAvailability(a),
-      () => !cancelled && setAvailability(undefined),
-    )
-    return () => {
-      cancelled = true
+  const availability = useAsync<EquipmentAvailability | undefined>(
+    hasValidStart && equipment.length > 0 ? () => getEquipmentAvailability(range.start, range.end) : null,
+    [getEquipmentAvailability, equipment.length, hasValidStart, range.start, range.end],
+    undefined,
+  )
+  const occupied = useAsync<OccupiedRange[]>(
+    hasValidStart && getOccupiedRanges ? () => getOccupiedRanges(range.start, range.end) : null,
+    [getOccupiedRanges, hasValidStart, range.start, range.end],
+    [],
+  )
+  const monthOccupied = useAsync<OccupiedRange[]>(
+    calendarMonth && getOccupiedRanges ? () => getOccupiedRanges(calendarMonth, lastDayOfMonth(calendarMonth)) : null,
+    [getOccupiedRanges, calendarMonth],
+    [],
+  )
+
+  // Belegung je Tag im angezeigten Monat für die Färbung im Kalender.
+  const dayStatus: Record<string, DayStatus> = {}
+  if (calendarMonth) {
+    for (const day of eachDay(calendarMonth, lastDayOfMonth(calendarMonth))) {
+      const count = busySeats(space, { start: day, end: day }, monthOccupied).length
+      if (count >= space.capacity) dayStatus[day] = 'busy'
+      else if (count > 0) dayStatus[day] = 'partial'
     }
-  }, [getEquipmentAvailability, equipment.length, hasValidStart, range.start, range.end])
+  }
 
-  useEffect(() => {
-    if (!seatBooking || !hasValidStart || !getOccupiedRanges) return
-    let cancelled = false
-    getOccupiedRanges(range.start, range.end).then(
-      (o) => !cancelled && setOccupied(o),
-      () => !cancelled && setOccupied([]),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [getOccupiedRanges, seatBooking, hasValidStart, range.start, range.end])
-
-  const busy = seatBooking && hasValidStart ? busySeats(space, range, occupied) : []
+  const busy = hasValidStart ? busySeats(space, range, occupied) : []
+  const freeSeats = space.capacity - busy.length
   const seatNumbers = Array.from({ length: seatBooking ? space.capacity : 0 }, (_, i) => i + 1)
+  const half = Math.ceil(seatNumbers.length / 2)
+  const seatRows = [seatNumbers.slice(0, half), seatNumbers.slice(half)]
 
   function chooseMode(mode: 'room' | 'seat') {
     if (mode === 'room') setSeat(null)
@@ -95,6 +113,20 @@ export function BookingForm({
     quantity: s.quantity,
   }))
 
+  /** Schnelle Prüfung im Browser für direktes Feedback – verbindlich prüft der Server. */
+  function validate(input: CreateBookingInput): string[] {
+    const messages = validateBookingRequest(input, today)
+    if (seat !== null && busy.includes(seat)) messages.push('Dieser Sitzplatz ist im Zeitraum bereits belegt.')
+    if (seatBooking && seat === null && busy.length > 0) {
+      messages.push('Der Raum ist im Zeitraum teilweise belegt. Bitte einen einzelnen Platz wählen.')
+    }
+    if (!seatBooking && busy.length > 0) messages.push('Der Platz ist im Zeitraum bereits belegt.')
+    if (availability && selection.some((s) => s.quantity > (availability[s.equipmentId] ?? 0))) {
+      messages.push('Das gewählte Equipment ist im Zeitraum nicht ausreichend verfügbar.')
+    }
+    return messages
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const input: CreateBookingInput = {
@@ -105,20 +137,7 @@ export function BookingForm({
       equipment: selection.length > 0 ? selection : undefined,
       seatNumber: seat ?? undefined,
     }
-    // Clientseitige Prüfung nur für schnelles Feedback – die verbindliche Prüfung erfolgt serverseitig.
-    const validation = validateBookingRequest(input, today)
-    if (seat !== null && busy.includes(seat)) validation.push('Dieser Sitzplatz ist im Zeitraum bereits belegt.')
-    if (seat === null && busy.length > 0) {
-      validation.push('Der Raum ist im Zeitraum teilweise belegt. Bitte einen einzelnen Platz wählen.')
-    }
-    if (availability) {
-      for (const s of selection) {
-        if (s.quantity > (availability[s.equipmentId] ?? 0)) {
-          validation.push('Das gewählte Equipment ist im Zeitraum nicht ausreichend verfügbar.')
-          break
-        }
-      }
-    }
+    const validation = validate(input)
     setErrors(validation)
     if (validation.length > 0) return
 
@@ -126,83 +145,228 @@ export function BookingForm({
     try {
       await onSubmit(input)
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Buchung fehlgeschlagen.'])
+      setErrors([errorMessage(err, 'Buchung fehlgeschlagen.')])
     } finally {
       setSubmitting(false)
     }
   }
 
-  return (
-    <form className="form" onSubmit={handleSubmit} noValidate aria-label="Buchungsformular">
-      <PeriodPicker value={period} onChange={setPeriod} minDate={today} />
-      {seatBooking && (
-        <fieldset className="seat-choice">
-          <legend>Was möchtest du buchen?</legend>
-          <label className="radio">
-            <input type="radio" name="seat-mode" checked={seat === null} onChange={() => chooseMode('room')} />
-            Ganzen Raum (bis {space.capacity} Personen)
-            {busy.length > 0 && <span className="muted"> · im Zeitraum nicht komplett frei</span>}
-          </label>
-          <label className="radio">
-            <input type="radio" name="seat-mode" checked={seat !== null} onChange={() => chooseMode('seat')} />
-            Einzelnen Platz
-            <span className="muted">
-              {' '}
-              · {space.capacity - busy.length} von {space.capacity} frei
-            </span>
-          </label>
-          {seat !== null && (
-            <label>
-              Platz
-              <select value={seat} onChange={(e) => setSeat(Number(e.target.value))}>
-                {seatNumbers.map((n) => (
-                  <option key={n} value={n} disabled={busy.includes(n)}>
-                    Platz {n}
-                    {busy.includes(n) ? ' (belegt)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </fieldset>
-      )}
-      <EquipmentPicker equipment={equipment} availability={availability} value={quantities} onChange={setQuantities} />
-      <label>
-        Notiz (optional)
-        <textarea value={notes} maxLength={500} rows={3} onChange={(e) => setNotes(e.target.value)} />
-      </label>
-
-      <div className="summary" aria-live="polite">
-        {hasValidStart ? (
-          <p>
-            Zeitraum: <strong>{formatRange(range.start, range.end)}</strong> ({days} {days === 1 ? 'Tag' : 'Tage'})
-          </p>
-        ) : (
-          <p>Bitte ein Startdatum wählen.</p>
-        )}
-        {seatBooking && (
-          <p>
-            Gebucht wird: <strong>{seat === null ? 'der ganze Raum' : `Platz ${seat}`}</strong>
-          </p>
-        )}
-        {selectedItems.length > 0 && (
-          <p>
-            Equipment: <strong>{formatEquipment(selectedItems)}</strong>
-          </p>
-        )}
+  function renderSeatRow(row: number[]) {
+    if (row.length === 0) return null
+    return (
+      <div className="seat-row">
+        {row.map((n) => {
+          const isBusy = busy.includes(n)
+          return (
+            <button
+              key={n}
+              type="button"
+              className={cx('seat', isBusy ? 'busy' : seat === n ? 'selected' : seat === null && 'included')}
+              disabled={isBusy}
+              aria-pressed={seat === n}
+              aria-label={`Platz ${n}${isBusy ? ' (belegt)' : ''}`}
+              onClick={() => setSeat(n)}
+            >
+              {n}
+            </button>
+          )
+        })}
       </div>
+    )
+  }
 
-      {errors.length > 0 && (
-        <ul className="errors" role="alert">
-          {errors.map((msg) => (
-            <li key={msg}>{msg}</li>
-          ))}
-        </ul>
-      )}
+  return (
+    <form className="booking-form" onSubmit={handleSubmit} noValidate aria-label="Buchungsformular">
+      <fieldset className="booking-bar">
+        <legend className="sr-only">Zeitraum</legend>
+        <label className="bar-field">
+          <span className="bar-label">Ab</span>
+          <input
+            type="date"
+            value={period.start}
+            min={today}
+            max={maxDate}
+            required
+            onChange={(e) => setPeriod({ ...period, start: e.target.value })}
+          />
+        </label>
+        <div className="bar-field">
+          <span className="bar-label" aria-hidden="true">
+            Dauer
+          </span>
+          <div className="bar-duration">
+            <input
+              type="number"
+              aria-label="Dauer"
+              min={1}
+              max={period.mode === 'week' ? 13 : 91}
+              value={period.count}
+              required
+              onChange={(e) => setPeriod({ ...period, count: Math.max(1, Number(e.target.value) || 1) })}
+            />
+            <select
+              aria-label="Einheit"
+              value={period.mode}
+              onChange={(e) => setPeriod({ ...period, mode: e.target.value as BookingMode })}
+            >
+              <option value="day">{period.count === 1 ? 'Tag' : 'Tage'}</option>
+              <option value="week">{period.count === 1 ? 'Woche' : 'Wochen'}</option>
+            </select>
+          </div>
+        </div>
+        <div className="bar-field" aria-live="polite">
+          <span className="bar-label">Verfügbar</span>
+          {!hasValidStart ? (
+            <span className="bar-value muted">Startdatum wählen</span>
+          ) : seatBooking ? (
+            <span className={`bar-value ${freeSeats > 0 ? 'is-free' : 'is-busy'}`}>
+              {freeSeats} von {space.capacity} Plätzen frei
+            </span>
+          ) : (
+            <span className={`bar-value ${busy.length === 0 ? 'is-free' : 'is-busy'}`}>
+              {busy.length === 0 ? 'Im Zeitraum frei' : 'Im Zeitraum belegt'}
+            </span>
+          )}
+        </div>
+      </fieldset>
 
-      <button type="submit" className="button" disabled={submitting}>
-        {submitting ? 'Wird gebucht …' : 'Verbindlich buchen'}
-      </button>
+      <div className="booking-layout">
+        <div className="booking-main">
+          <section className="booking-panel" aria-labelledby="when-title">
+            <div>
+              <h2 id="when-title" className="panel-title">
+                Wann brauchst du den Platz?
+              </h2>
+              <p className="muted panel-hint">Wähle den ersten Tag im Kalender und dann die Dauer.</p>
+            </div>
+            <div className="chips" role="group" aria-label="Schnellauswahl Dauer">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className="chip"
+                  aria-pressed={period.mode === p.mode && period.count === p.count}
+                  onClick={() => setPeriod({ ...period, mode: p.mode, count: p.count })}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <BookingCalendar
+              start={range.start}
+              end={range.end}
+              minDate={today}
+              maxDate={maxDate}
+              dayStatus={dayStatus}
+              onSelect={(day) => setPeriod({ ...period, start: day })}
+              onMonthChange={getOccupiedRanges ? setCalendarMonth : undefined}
+            />
+          </section>
+
+          {seatBooking && (
+            <fieldset className="booking-panel seat-choice">
+              <legend className="panel-title">Was möchtest du buchen?</legend>
+              <div className="option-cards">
+                <label className={cx('option-card', seat === null && 'selected')}>
+                  <input type="radio" name="seat-mode" checked={seat === null} onChange={() => chooseMode('room')} />
+                  <span>
+                    <strong>Ganzen Raum</strong> <span className="muted">(bis {space.capacity} Personen)</span>
+                    {busy.length > 0 && <span className="option-note"> · im Zeitraum nicht komplett frei</span>}
+                  </span>
+                </label>
+                <label className={cx('option-card', seat !== null && 'selected')}>
+                  <input type="radio" name="seat-mode" checked={seat !== null} onChange={() => chooseMode('seat')} />
+                  <span>
+                    <strong>Einzelnen Platz</strong>{' '}
+                    <span className="muted">
+                      · {freeSeats} von {space.capacity} frei
+                    </span>
+                  </span>
+                </label>
+              </div>
+              <div className="seat-map" role="group" aria-label="Sitzplan">
+                {renderSeatRow(seatRows[0])}
+                {seatRows[1].length > 0 && (
+                  <div className="seat-table" aria-hidden="true">
+                    Tisch
+                  </div>
+                )}
+                {renderSeatRow(seatRows[1])}
+              </div>
+              <Legend items={[['free', 'frei'], ['range', 'deine Wahl'], ['busy', 'belegt']]} />
+            </fieldset>
+          )}
+
+          <EquipmentPicker equipment={equipment} availability={availability} value={quantities} onChange={setQuantities} />
+        </div>
+
+        <aside className="ticket" aria-label="Deine Buchung">
+          <div className="ticket-top" aria-live="polite">
+            <span className="ticket-kicker">Dein Ticket</span>
+            <strong className="ticket-title">{space.name}</strong>
+            {seatBooking && <span className="ticket-sub">{seat === null ? 'Ganzer Raum' : `Platz ${seat}`}</span>}
+            {hasValidStart ? (
+              <>
+                <div className="ticket-dates">
+                  {days === 1 ? (
+                    <TicketDate label="Datum" day={range.start} />
+                  ) : (
+                    <>
+                      <TicketDate label="Check-in" day={range.start} />
+                      <TicketDate label="Check-out" day={range.end} />
+                    </>
+                  )}
+                </div>
+                <p className="ticket-line">
+                  Dauer: <strong>{days} {days === 1 ? 'Tag' : 'Tage'}</strong>
+                </p>
+              </>
+            ) : (
+              <p className="ticket-line">Bitte ein Startdatum wählen.</p>
+            )}
+            {selectedItems.length > 0 && (
+              <p className="ticket-line">
+                Equipment: <strong>{formatEquipment(selectedItems)}</strong>
+              </p>
+            )}
+          </div>
+          <div className="ticket-perforation" aria-hidden="true" />
+          <div className="ticket-bottom">
+            <label>
+              Notiz (optional)
+              <textarea
+                value={notes}
+                maxLength={500}
+                rows={2}
+                placeholder="z. B. Ankunft gegen 10 Uhr"
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+            {errors.length > 0 && (
+              <ul className="errors" role="alert">
+                {errors.map((msg) => (
+                  <li key={msg}>{msg}</li>
+                ))}
+              </ul>
+            )}
+            <button type="submit" className="button ticket-submit" disabled={submitting}>
+              {submitting ? 'Wird gebucht …' : 'Verbindlich buchen'}
+            </button>
+            <p className="muted ticket-hint">Die Bestätigung kommt zusätzlich per E-Mail.</p>
+          </div>
+        </aside>
+      </div>
     </form>
+  )
+}
+
+/** Datum mit Wochentag im Ticket. */
+function TicketDate({ label, day }: { label: string; day: string }) {
+  return (
+    <div>
+      <span className="ticket-label">{label}</span>
+      <strong>{formatDate(day)}</strong>
+      <span className="muted">{formatWeekday(day)}</span>
+    </div>
   )
 }

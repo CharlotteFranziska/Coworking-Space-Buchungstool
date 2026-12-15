@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { DEMO_ACCOUNTS } from './lib/demo'
+import { DEMO_ACCOUNTS } from './services'
 import { createMockApi, DEMO_SPACES } from './services/mockApi'
 import { renderApp, TODAY } from './test/renderApp'
 
@@ -49,8 +49,8 @@ describe('App', () => {
     const office = DEMO_SPACES[5]
     const { api } = renderApp(`/buchen/${office.id}?start=2027-03-08&mode=day&count=1&platz=2`)
     expect(await screen.findByRole('heading', { name: 'Private Office 1 buchen' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Platz')).toHaveValue('2')
-    expect(screen.getByText('Platz 2', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Platz 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Platz 2', { selector: '.ticket-sub' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Verbindlich buchen' }))
     expect(await screen.findByRole('heading', { name: 'Buchung bestätigt' })).toBeInTheDocument()

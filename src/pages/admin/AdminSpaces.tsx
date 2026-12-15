@@ -1,19 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useApi } from '../../context/ApiContext'
+import { useState, type FormEvent } from 'react'
+import { SpaceTypeOptions } from '../../components/SpaceTypeOptions'
+import { useApiData } from '../../lib/hooks'
+import { errorMessage } from '../../lib/format'
 import { SPACE_TYPE_LABELS, type Space, type SpaceType } from '../../types'
 
 const EMPTY = { name: '', type: 'DESK' as SpaceType, description: '', capacity: 1, location: '' }
 
 export function AdminSpaces() {
-  const api = useApi()
-  const [spaces, setSpaces] = useState<Space[]>([])
+  const { api, data: spaces, error, setError, reload } = useApiData((api) => api.listAllSpaces(), [] as Space[])
   const [form, setForm] = useState(EMPTY)
-  const [error, setError] = useState<string | null>(null)
-
-  const load = useCallback(() => api.listAllSpaces().then(setSpaces, (e: Error) => setError(e.message)), [api])
-  useEffect(() => {
-    void load()
-  }, [load])
+  const field = <K extends keyof typeof EMPTY>(key: K, value: (typeof EMPTY)[K]) => setForm({ ...form, [key]: value })
 
   async function create(e: FormEvent) {
     e.preventDefault()
@@ -29,15 +25,15 @@ export function AdminSpaces() {
         isActive: true,
       })
       setForm(EMPTY)
-      await load()
+      await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler')
+      setError(errorMessage(err))
     }
   }
 
   async function toggleActive(space: Space) {
     await api.saveSpace({ ...space, isActive: !space.isActive })
-    await load()
+    await reload()
   }
 
   return (
@@ -45,29 +41,25 @@ export function AdminSpaces() {
       <form className="form form-inline" onSubmit={create} aria-label="Neuen Platz anlegen">
         <label>
           Name
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input value={form.name} onChange={(e) => field('name', e.target.value)} />
         </label>
         <label>
           Typ
-          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as SpaceType })}>
-            {Object.entries(SPACE_TYPE_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
+          <select value={form.type} onChange={(e) => field('type', e.target.value as SpaceType)}>
+            <SpaceTypeOptions />
           </select>
         </label>
         <label>
           Kapazität
-          <input type="number" min={1} value={form.capacity} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} />
+          <input type="number" min={1} value={form.capacity} onChange={(e) => field('capacity', Number(e.target.value))} />
         </label>
         <label>
           Ort
-          <input value={form.location} placeholder="z. B. 2. OG" onChange={(e) => setForm({ ...form, location: e.target.value })} />
+          <input value={form.location} placeholder="z. B. 2. OG" onChange={(e) => field('location', e.target.value)} />
         </label>
         <label className="grow">
           Beschreibung
-          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <input value={form.description} onChange={(e) => field('description', e.target.value)} />
         </label>
         <button type="submit" className="button">
           Anlegen

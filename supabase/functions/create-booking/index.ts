@@ -48,15 +48,18 @@ Deno.serve(async (req) => {
   // Die endgültige Verfügbarkeitsprüfung macht die Datenbank (Exclusion Constraint + Trigger),
   // damit auch gleichzeitige Anfragen keine Doppelbuchung erzeugen können.
   const equipment = (body.equipment as EquipmentSelection[] | undefined) ?? []
-  const { data: booking, error } = await db.rpc('create_booking', {
+  const params: Record<string, unknown> = {
     p_user_id: user.id,
     p_space_id: space.id,
     p_start_date: body.startDate,
     p_end_date: body.endDate,
     p_notes: typeof body.notes === 'string' ? body.notes.trim() || null : null,
     p_equipment: equipment.map((e) => ({ equipment_id: e.equipmentId, quantity: e.quantity })),
-    p_seat_number: seatNumber,
-  })
+  }
+  // Nur mitschicken, wenn ein Sitzplatz gewählt ist: So funktionieren Raum- und Tischbuchungen
+  // auch mit einer Datenbank ohne Migration 1_seat_booking.
+  if (seatNumber !== null) params.p_seat_number = seatNumber
+  const { data: booking, error } = await db.rpc('create_booking', params)
 
   if (error) {
     if (error.code === '23P01') {
@@ -69,6 +72,11 @@ Deno.serve(async (req) => {
       return json({ error: 'Das gewählte Equipment ist im Zeitraum nicht mehr ausreichend verfügbar.' }, 409)
     }
     if (error.code === '23503') return json({ error: 'Unbekanntes Equipment ausgewählt.' }, 422)
+    // Fehlt die Funktion mit Sitzplatz-Parameter, ist die Migration 1_seat_booking noch nicht eingespielt.
+    if (error.code === 'PGRST202') {
+      console.error('create_booking ohne p_seat_number gefunden: Migration 1_seat_booking ausführen.', error)
+      return json({ error: 'Einzelne Sitzplätze sind noch nicht freigeschaltet. Bitte den ganzen Raum buchen.' }, 503)
+    }
     console.error(error)
     return json({ error: 'Buchung konnte nicht gespeichert werden.' }, 500)
   }
