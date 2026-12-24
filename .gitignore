@@ -40,3 +40,5 @@ test-results
 
 # Lokale SQL-Dateien mit echten Geheimnissen (z. B. Webhook-Secret)
 *.local.sql
+
+supabase/.temp/
